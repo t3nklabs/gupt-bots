@@ -10,6 +10,7 @@ import {
 } from "./bots/bitcoinbuddy.js";
 import { handleWeatherMessage, weatherProfile, weatherBeacon } from "./bots/weather.js";
 import { handleConverterMessage, converterProfile, converterBeacon } from "./bots/converter.js";
+import { handleWikipediaMessage, wikipediaProfile, wikipediaBeacon } from "./bots/wikipedia.js";
 import {
   announceAll,
   formatPublishLine,
@@ -60,6 +61,13 @@ const BOTS = [
     handler: handleConverterMessage,
     label: "converter",
   },
+  {
+    key: { ...generateKeypair(), name: "Wikipedia Bot" },
+    profile: wikipediaProfile,
+    beacon: wikipediaBeacon,
+    handler: handleWikipediaMessage,
+    label: "wikipedia",
+  },
 ];
 
 const processedEventIds = new Set();
@@ -72,7 +80,7 @@ function recordEventId(id) {
 }
 
 function printBanner() {
-  const [botCrypto, botTorrent, botBuddy, botWeather, botConverter] = BOTS.map((b) => b.key);
+  const [botCrypto, botTorrent, botBuddy, botWeather, botConverter, botWikipedia] = BOTS.map((b) => b.key);
   console.log(`
 ╔═══════════════════════════════════════════════════════════════════════════════╗
 ║                            GUPT TWO-WAY BOTS                                  ║
@@ -121,6 +129,14 @@ function printBanner() {
   Public Key:   ${botConverter.pubkeyHex}
   Address:      ${botConverter.address}
   Usage:        Send "100 USD to EUR", "10 km to miles", or "32 F to C"
+
+  ─────────────────────────────────────────────────────────────────────────────
+  📚 [6] WIKIPEDIA BOT
+  ─────────────────────────────────────────────────────────────────────────────
+  Display Name: ${botWikipedia.name}
+  Public Key:   ${botWikipedia.pubkeyHex}
+  Address:      ${botWikipedia.address}
+  Usage:        Send a topic (e.g. "alan turing", "quantum computing", "random")
 
 ═══════════════════════════════════════════════════════════════════════════════
   To chat with any bot in Gupt:

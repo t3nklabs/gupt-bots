@@ -2,7 +2,7 @@
 
 Starter template and reference implementation for two-way, end-to-end encrypted autonomous bots on [Gupt](https://gupt.app) and the [Rabta Relay Protocol](https://gist.githubusercontent.com/besoeasy/098bbed1f63a57a16f208c15155fbf7c/raw/SKILL.md).
 
-Reference bots (`src/bots/`): `crypto.js` (live price + 24h card), `torrent.js` (IMDb → magnets), `bitcoinbuddy.js` (opt-in BTC beams every 4h), `weather.js` (city → forecast card; best "query → API → reply" template), `converter.js` (Frankfurter reference rates + offline unit conversion). Keyless upstreams only — no secrets in this repo.
+Reference bots (`src/bots/`): `crypto.js` (live price + 24h card), `torrent.js` (IMDb → magnets), `bitcoinbuddy.js` (opt-in BTC beams every 4h), `weather.js` (city → forecast card; best "query → API → reply" template), `converter.js` (Frankfurter reference rates + offline unit conversion), `wikipedia.js` (topic → Wikipedia summary). Keyless upstreams only — no secrets in this repo.
 
 Relays see only ciphertext envelopes + routing labels (`["gupt-dm", "<recipient_pubkey>"]`). Identity: Ed25519 (`ed25519:<64-hex>`); encryption: X25519 ECDH → `sha256(ecdh)`; AES-256-GCM with 12-byte nonce.
 
