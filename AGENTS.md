@@ -27,7 +27,7 @@ curl -sSL https://raw.githubusercontent.com/besoeasy/gupt/main/src/lib/rabta/ind
 ## Protocol cheat sheet
 
 - **Profile** (`gupt/profiles`, kind 0): `{name≤100, about≤500, website≤500, status≤150}`, 90-day expiry. Clients cache 12h.
-- **Beacon** (`gupt/bot/beacon`): `{v:1, name≤64, description≤280, owner≤80, website≤300}`, 10-min expiry, republished every 9 min (`BEACON_INTERVAL_MS` must stay under 10 min). `/bots` hides anything created over an hour ago regardless of `expires_at`.
+- **Beacon** (`gupt/bot/beacon`): `{v:1, name≤64, description≤280, owner≤80, website≤300}`, 60-min expiry, republished every 50 min (`BEACON_INTERVAL_MS` must stay under 60 min). `/bots` hides anything created over an hour ago regardless of `expires_at`.
 - **DM** (`gupt/chat/dm`): labels `["gupt-dm", "<recipient_hex>"]`, `data: {v:1, nonce, ciphertext}`. Text payload `{type:"text", text, source, ts, template:true}`; media payload adds `media: {key, nonce, mime, name, size, parts[]}`.
 - **Attachments (RABTA1):** `"RABTA1"‖0x01‖salt16‖ciphertext+tag16`, per-part key `hkdf(sha256, mediaKey, salt, "rabta/blob/v1", 44)`. ≤2MB = 1 part, else up to 8; every sealed part must fit the relay's `upload.max_single_bytes` — check **before** uploading (failed parts orphan blobs). Parts upload in one `Promise.all`. Chunk with `.slice()`, never `.subarray()` — noble/ciphers throws `RangeError` on unaligned offsets.
 

@@ -371,7 +371,7 @@ export async function publishProfile(relays, botKey, { name, about = "", website
   return await publishEvent(relays, event);
 }
 
-const DEFAULT_BEACON_TTL_SECONDS = 10 * 60; // 10 minutes (bots re-announce every 9)
+const DEFAULT_BEACON_TTL_SECONDS = 60 * 60; // 60 minutes (bots re-announce every 50)
 
 /** Publish directory beacon (gupt/bot/beacon) */
 export async function publishBeacon(

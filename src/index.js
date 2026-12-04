@@ -20,7 +20,7 @@ import {
 
 const RELAYS = parseRelays(process.env.GUPT_RELAY);
 const POLL_INTERVAL_MS = parseInt(process.env.POLL_INTERVAL_MS || "2500", 10);
-const BEACON_INTERVAL_MS = parseInt(process.env.BEACON_INTERVAL_MS || String(9 * 60 * 1000), 10); // 9 minutes
+const BEACON_INTERVAL_MS = parseInt(process.env.BEACON_INTERVAL_MS || String(50 * 60 * 1000), 10); // 50 minutes
 
 // Every bot that must show up in the Gupt /bots directory. A bot missing from
 // this list is never announced, so keep it complete.
@@ -231,9 +231,9 @@ async function main() {
   printBanner();
   await announceBots();
 
-  // Refresh the heartbeat every BEACON_INTERVAL_MS (9 minutes by default). Beacons
-  // live 10 minutes and /bots drops anything older than an hour, so the
-  // interval must stay below the 10-minute expiry or the bots disappear
+  // Refresh the heartbeat every BEACON_INTERVAL_MS (50 minutes by default). Beacons
+  // live 60 minutes and /bots drops anything older than an hour, so the
+  // interval must stay below the 60-minute expiry or the bots disappear
   // between beats — one missed beat unlists them.
   setInterval(announceBots, BEACON_INTERVAL_MS).unref();
 
