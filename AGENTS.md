@@ -1,19 +1,20 @@
-# AGENTS.md — two-way E2E-encrypted bots on Gupt/Rabta (`src/index.js` polls `src/relay.js`, dispatches to `src/bots/*.js`); relays see only ciphertext + routing labels.
-## RULE (mandatory, Step 0): before any wire-format change (`src/crypto.js`, `src/relay.js`, `src/announce.js`, announce/beat in `src/index.js`, profile/beacon constants, DM/media payloads, TTLs, blobs, formatting) or adding a bot, diff against upstream — never ship from memory.
-**Only project to consult: https://github.com/besoeasy/gupt** (`main`) — no gist docs, forks, mirrors, or other repos; if it isn't there, it isn't spec. Upstream tests are the executable spec when prose is ambiguous.
-**No backward compatibility.** Match upstream `main` exactly; when it changes, migrate outright — no shims, dual formats, fallback parsers, or kept old constants. Breaking local changes are expected.
-Verified against `besoeasy/gupt@baf8deb0e3c727222595d9575b179b6012c385bc` (2026-12-13); update this sha/date in the same commit whenever you re-verify.
-Upstream map: `src/lib/rabta/index.js` (magic/version/blob constants/HKDF/canonical/`digestEvent` normalization+hashing), `src/lib/upload.js` (`decidePartCount`), `src/lib/mediaDecrypt.js` (part expectations), `src/lib/messageFormat.js` (`template`, only `http:`/`https:`/`mailto:` render — `magnet:` in code blocks, `{{button}}`, 8000-char cap), `src/lib/bots.js` (`/bots`: signature verify, clamping, newest-per-key, 1h window, cursor paging), `src/lib/crypto.js` + `src/config/servers.js` (DM envelope, defaults).
-Procedure: fetch upstream files → diff table (constants, envelope fields, normalization, limits, TTLs; MATCH/DIFF) → fix code + this file together → `npm test` (+ `test/test-client.mjs` if a relay is reachable). Client code wins over upstream prose on conflict.
-Sign only the normalized envelope (upstream `digestEvent`: trim+lowercase `blobs`/`collection`/`owner`, trim `labels`, floor timestamps) — local envelopes are pre-normalized via `ownerHex()`; keep it for any new event type.
-Identity/crypto: Ed25519 `ed25519:<64-hex>`; DM key = `sha256(X25519 ECDH)` after Ed→X25519 conversion; AES-256-GCM, 12-byte nonce.
-Profile (`gupt/profiles`, kind 0): `{name≤100, about≤500, website≤500, status≤150}`, 90-day expiry, clients cache 12h.
-Beacon (`gupt/bot/beacon`): `{v:1, name≤64 required, description≤280, owner≤80, website≤300}`, cleaned (`cleanBotText`, http(s)-only website), optional real `users` 0–10,000,000; `expires_at`=created+30h is relay retention, but `/bots` lists only `created_at` within 1h — re-beat every 50min (`BEACON_INTERVAL_MS` <60min).
-DM (`gupt/chat/dm`): labels `["gupt-dm","<recipient>"]`, `data:{v:1,nonce,ciphertext}`, payloads `{type,text,source,ts,template:true}` (+ `media:{key,nonce,mime,name,size,parts[]}`); mirror sender TTL (floor 60s, default 30d); `pollInbox` drains cursor pages (50/page ×10) and relay queries clamp `limit`≤100/page.
-Attachments (RABTA1): `"RABTA1"‖0x01‖salt16‖ct+tag16`, `hkdf(sha256,mediaKey,salt,"rabta/blob/v1",44)`; ≤2MiB=1 part, >2MiB=8 equal parts; check sealed size vs relay `upload.max_single_bytes` before uploading; `Promise.all` uploads; `.slice()` never `.subarray()`.
-Announce: `announceAll()` publishes profile+beacon per relay (failures attribute to bot+relay); `verifyBots()` reads back with retries draining pages (100×10); `listedBots()` mirrors `parseBotBeacon` (exact collection, signature, `v==1`, name) + 1h rule; a bot outside `BOTS` in `src/index.js` is never announced/polled.
-Replies: media carries the text caption; failed media upload falls back to `sendTextReply`.
-Bots: `crypto` (Binance→CoinGecko→CoinCap, SVG card), `torrent` (Torrentio+Cinemeta), `bitcoinbuddy` (any msg subscribes, `stop` mutes, 4h/25% beams), `weather` (Open-Meteo, SVG card — best query→API template), `converter` (Frankfurter daily rates, never "live"; units offline, resolve units before currencies), `wikipedia` (summaries/`random`). Keyless upstreams only — no secrets.
-Torrent: drop unknown seeder counts (<`TORRENT_MIN_SEEDERS`=2), dedupe by hash, sort, cap ≤100, 1h cache, summary DM + one DM/torrent (`4k`≡`2160p` filter). Weather: whole-string place first → country hint → first of several with note; `PPL*`+population rank; US imperial, `f`/`c` overrides; WMO→icons, plain-shape card; 5-min cache.
-Bitcoin Buddy discovery pages DM history ≤100/page via cursor to `BITCOIN_BUDDY_SUBSCRIBER_LIMIT`; mutes persist at `BITCOIN_BUDDY_BLOCKLIST_PATH`. `src/queue.js` is unused (all bots reply instantly).
-Add a bot: `src/bots/mybot.js` exporting `*Profile`, `*Beacon`, `handleMybotMessage({text,sender,relays,botKey,ttlSeconds})`, plus a `BOTS` entry **and** `printBanner()` block in `src/index.js` (positional — missing block = silent start); test with `node test/test-client.mjs <botPubkeyHex> "help"` against `npm start`. Image: Alpine+curl+CA certs (`podman.txt`).
+# AGENTS.md — Gupt bots: `src/index.js` polls relays, dispatches `src/bots/*.js`.
+## RULE Step 0 (mandatory): diff upstream before any wire-format change.
+**Only upstream:** https://github.com/besoeasy/gupt (`main`) — no gists, forks, mirrors, other repos.
+**No backward compatibility:** match upstream exactly; migrate outright, no shims or dual formats.
+Verified: `besoeasy/gupt@baf8deb` (2026-12-13). Update sha/date whenever re-verifying.
+Consult: `src/lib/rabta/index.js`, `upload.js`, `mediaDecrypt.js`, `messageFormat.js`, `bots.js`, `crypto.js`, config, upstream tests.
+Procedure: fetch upstream, MATCH/DIFF table, fix code+AGENTS.md together, run `npm test`.
+Client code wins over upstream prose. Sign only normalized envelopes (`ownerHex()`).
+Identity: Ed25519 `ed25519:<64-hex>`; key `sha256(X25519-ECDH)`; AES-256-GCM, 12-byte nonce.
+Profile `gupt/profiles` kind0: name≤100 about≤500 website≤500 status≤150, 90-day expiry.
+Beacon `gupt/bot/beacon`: v1, name≤64, description≤280, owner≤80, website≤300 http(s)-only.
+Beacon expires_at=created+30h, but /bots lists created<1h old: re-beat every 50min.
+DM `gupt/chat/dm`: labels `["gupt-dm",recipient]`, data{v,nonce,ciphertext}, template:true payloads.
+Mirror sender TTL (floor60s, default30d). Poll drains cursor pages (50×10); relay limit≤100/page.
+Blobs RABTA1: `"RABTA1"‖0x01‖salt16‖ct+tag`, HKDF `rabta/blob/v1`; ≤2MiB=1 part, >2MiB=8.
+Check sealed size vs `upload.max_single_bytes` before uploading; `.slice()` never `.subarray()`.
+Announce per-relay (bot+relay attribution); verifyBots drains pages, retries; listedBots verifies signatures.
+Bots: crypto, torrent, bitcoinbuddy, weather, converter, wikipedia. Keyless upstreams only; no secrets.
+Torrent: seeders≥2 known, ≤100 sorted deduped. Weather: whole-string place, country hint. Converter: units before currencies.
+Add bot: `src/bots/mybot.js` + `BOTS` entry + banner block; test via `test-client.mjs`.
