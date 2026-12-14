@@ -1,7 +1,7 @@
-import { ed25519 } from "@noble/curves/ed25519";
-import { sha256 } from "@noble/hashes/sha2";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
-import { gcm } from "@noble/ciphers/aes";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { gcm } from "@noble/ciphers/aes.js";
 import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";

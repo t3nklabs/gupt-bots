@@ -1,8 +1,8 @@
-import { ed25519, x25519 } from "@noble/curves/ed25519";
-import { sha256, sha512 } from "@noble/hashes/sha2";
-import { hkdf } from "@noble/hashes/hkdf";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
-import { gcm } from "@noble/ciphers/aes";
+import { ed25519, x25519 } from "@noble/curves/ed25519.js";
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { gcm } from "@noble/ciphers/aes.js";
 import { webcrypto } from "node:crypto";
 
 /** Convert Ed25519 private key to X25519 private scalar */
