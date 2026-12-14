@@ -2,6 +2,7 @@ import { publishProfile, publishBeacon } from "./relay.js";
 
 export const BEACON_COLLECTION = "gupt/bot/beacon";
 export const BOT_LIST_LIMIT = 100;
+export const BOT_MAX_PAGES = 10;
 /**
  * The Gupt `/bots` tab only keeps beacons created in the last hour, so a bot
  * whose last successful heartbeat is older than this is invisible no matter
@@ -78,20 +79,71 @@ export function formatPublishLine(kind, name, results) {
   return `${head} — failed on ${reasons}`;
 }
 
-/** Read the beacon collection from one relay */
-export async function fetchBeacons(
+/** Read one cursor page of the beacon collection from a relay */
+export async function fetchBeaconPage(
   relay,
-  { since, limit = BOT_LIST_LIMIT, fetchImpl = fetch, timeoutMs = 10000 } = {},
+  { since, limit = BOT_LIST_LIMIT, cursor, fetchImpl = fetch, timeoutMs = 10000 } = {},
 ) {
   const url = new URL(`${String(relay).replace(/\/+$/, "")}/api/v1/events`);
   url.searchParams.set("collection", BEACON_COLLECTION);
   url.searchParams.set("limit", String(limit));
   if (since) url.searchParams.set("since", String(Math.floor(since)));
+  if (cursor) url.searchParams.set("cursor", String(cursor));
 
   const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`relay returned ${res.status}`);
   const data = await res.json();
-  return Array.isArray(data?.events) ? data.events : [];
+  return {
+    events: Array.isArray(data?.events) ? data.events : [],
+    nextCursor: data?.next_cursor || null,
+  };
+}
+
+/** Read the beacon collection from one relay (first page only) */
+export async function fetchBeacons(
+  relay,
+  { since, limit = BOT_LIST_LIMIT, fetchImpl = fetch, timeoutMs = 10000 } = {},
+) {
+  const { events } = await fetchBeaconPage(relay, { since, limit, fetchImpl, timeoutMs });
+  return events;
+}
+
+/**
+ * Drain cursor pages so a busy relay cannot crowd our bots past the first
+ * 100 beacons — mirrors upstream collectBotBeacons (gupt src/lib/bots.js):
+ * stops on an empty page, a missing/repeated cursor, or the page cap.
+ */
+export async function collectBeacons(
+  relay,
+  { since, limit = BOT_LIST_LIMIT, maxPages = BOT_MAX_PAGES, fetchImpl = fetch, timeoutMs = 10000 } = {},
+) {
+  const events = [];
+  const seenIds = new Set();
+  const seenCursors = new Set();
+  let cursor = null;
+
+  for (let page = 0; page < maxPages; page++) {
+    const { events: batch, nextCursor } = await fetchBeaconPage(relay, {
+      since,
+      limit,
+      cursor,
+      fetchImpl,
+      timeoutMs,
+    });
+    if (!batch.length) break;
+
+    for (const event of batch) {
+      if (!event?.id || seenIds.has(event.id)) continue;
+      seenIds.add(event.id);
+      events.push(event);
+    }
+
+    if (!nextCursor || seenCursors.has(nextCursor)) break;
+    seenCursors.add(nextCursor);
+    cursor = nextCursor;
+  }
+
+  return events;
 }
 
 /**
@@ -146,7 +198,7 @@ export async function verifyBots(
     report = [];
     for (const relay of relays) {
       try {
-        const events = await fetchBeacons(relay, {
+        const events = await collectBeacons(relay, {
           since: nowSeconds - windowSeconds,
           fetchImpl,
         });

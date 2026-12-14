@@ -24,8 +24,9 @@ const MIN_REPLY_TTL_SECONDS = 60;
 // Relay enforces `bad_blobs` unless `blobs` is 0–8 unique hashes, and
 // `too_large` (413) when a single blob exceeds 0.1% of STORAGE.
 // Live 1.rabta.space reports upload.max_single_bytes = 23,333,072 (~22.3 MiB).
-// Gupt client splits >2MiB files across up to 8 equal parts so no part
-// outgrows a tight relay. Check BEFORE uploading: a failed part leaves an
+// Gupt client splits files >2MiB into 8 equal parts (upstream
+// `decidePartCount` in src/lib/upload.js) so no part outgrows a tight relay.
+// Check BEFORE uploading: a failed part leaves an
 // unclaimed blob (6h expiry, counts toward the 100-blob unclaimed cap).
 export const BLOB_MAX_PARTS = 8;
 export const BLOB_SPLIT_THRESHOLD = 2 * 1024 * 1024;
@@ -54,21 +55,17 @@ export async function fetchMaxSingleBytes(relays) {
 }
 
 /**
- * How many RABTA1 parts a file of `size` bytes needs. Small files stay one
- * blob; big files scale as ceil(size / 2MiB) up to the 8-blob event cap.
- * Throws when even 8 parts cannot fit under `maxSingleBytes`.
+ * How many RABTA1 parts a file of `size` bytes needs, mirroring upstream
+ * `decidePartCount` (gupt src/lib/upload.js): small files stay one blob,
+ * anything over the 2MiB threshold fills the 8-blob event budget with equal
+ * parts. Throws when even 8 sealed parts cannot fit under `maxSingleBytes`.
  */
 export function decidePartCount(size, maxSingleBytes) {
   const sizeNum = Math.floor(Number(size));
   if (!Number.isFinite(sizeNum) || sizeNum < 0) throw new Error("Invalid file size");
   if (sizeNum <= BLOB_SPLIT_THRESHOLD) return 1;
   const cap = Number(maxSingleBytes) || FALLBACK_MAX_SINGLE_BYTES;
-  const byThreshold = Math.min(BLOB_MAX_PARTS, Math.ceil(sizeNum / BLOB_SPLIT_THRESHOLD));
-  // Sealed part ≈ plain slice + 39B overhead; grow to 8 if slices still too big.
-  let parts = byThreshold;
-  while (parts < BLOB_MAX_PARTS && Math.ceil(sizeNum / parts) + SEAL_OVERHEAD_BYTES > cap) {
-    parts += 1;
-  }
+  const parts = BLOB_MAX_PARTS;
   if (Math.ceil(sizeNum / parts) + SEAL_OVERHEAD_BYTES > cap) {
     const maxFile = (cap - SEAL_OVERHEAD_BYTES) * BLOB_MAX_PARTS;
     throw new Error(
@@ -163,6 +160,18 @@ export async function publishEvent(relays, event) {
   return { ok: true, id: ids[0] };
 }
 
+/**
+ * Bare lowercase owner hex for signed envelopes. Upstream digestEvent()
+ * trims+lowercases owner/blob hashes/collection before hashing, so sign the
+ * normalized forms even if a caller hands us a mixed-case pubkeyHex.
+ */
+function ownerHex(botKey) {
+  return String(botKey?.pubkeyHex || "")
+    .replace(/^ed25519:/i, "")
+    .trim()
+    .toLowerCase();
+}
+
 /** Send an encrypted DM event to recipient */
 export async function sendDM(
   { relays, target, payload, blobHashes = [], ttlSeconds },
@@ -191,7 +200,7 @@ export async function sendDM(
     data: { v: 1, nonce: nonceB64, ciphertext: cipherB64 },
     expires_at: expires,
     labels: ["gupt-dm", targetClean],
-    owner: `ed25519:${botKey.pubkeyHex}`,
+    owner: `ed25519:${ownerHex(botKey)}`,
   };
 
   const digest = sha256(new TextEncoder().encode(canonical(envelope)));
@@ -199,7 +208,7 @@ export async function sendDM(
     ...envelope,
     id: bytesToHex(digest),
     sig: bytesToHex(ed25519.sign(digest, privBytes)),
-    pubkey: botKey.pubkeyHex,
+    pubkey: ownerHex(botKey),
     content: `v1:${nonceB64}:${cipherB64}`,
     kind: 4,
     tags: [
@@ -352,7 +361,7 @@ export async function publishProfile(relays, botKey, { name, about = "", website
     data: profileData,
     expires_at: expiresAt,
     labels: [],
-    owner: `ed25519:${botKey.pubkeyHex}`,
+    owner: `ed25519:${ownerHex(botKey)}`,
   };
 
   const digest = sha256(new TextEncoder().encode(canonical(envelope)));
@@ -362,7 +371,7 @@ export async function publishProfile(relays, botKey, { name, about = "", website
     ...envelope,
     id: bytesToHex(digest),
     sig,
-    pubkey: botKey.pubkeyHex,
+    pubkey: ownerHex(botKey),
     content: JSON.stringify(profileData),
     kind: 0,
     tags: [["expiration", String(expiresAt)]],
@@ -371,14 +380,42 @@ export async function publishProfile(relays, botKey, { name, about = "", website
   return await publishEvent(relays, event);
 }
 
-const DEFAULT_BEACON_TTL_SECONDS = 60 * 60; // 60 minutes (bots re-announce every 50)
+// Upstream BOT_BEACON_TTL_SECONDS (gupt src/lib/bots.js): a beacon lives 30h.
+// The /bots directory only *lists* beacons created in the last hour
+// (BOT_ACTIVE_WINDOW_MS), so this process still re-beats every 50 minutes —
+// the 30h expiry is the relay retention, not the listing window.
+export const BOT_BEACON_TTL_SECONDS = 30 * 60 * 60;
+
+/** Strip control chars, collapse whitespace, clamp — mirrors upstream cleanBotText. */
+function cleanBeaconText(value, max) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+/** http(s) only, bare host reads as https — mirrors upstream normalizeBotWebsite. */
+function normalizeBeaconWebsite(value) {
+  const raw = cleanBeaconText(value, 300);
+  if (!raw) return "";
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    if (!url.hostname) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
 
 /** Publish directory beacon (gupt/bot/beacon) */
 export async function publishBeacon(
   relays,
   botKey,
   { name, description = "", owner = "", website = "" },
-  ttlSeconds = DEFAULT_BEACON_TTL_SECONDS,
+  ttlSeconds = BOT_BEACON_TTL_SECONDS,
 ) {
   const privBytes = hexToBytes(botKey.privkeyHex);
   const now = Math.floor(Date.now() / 1000);
@@ -386,10 +423,10 @@ export async function publishBeacon(
 
   const beaconData = {
     v: 1,
-    name: name.slice(0, 64),
-    description: description.slice(0, 280),
-    owner: owner.slice(0, 80),
-    website: website.slice(0, 300),
+    name: cleanBeaconText(name, 64),
+    description: cleanBeaconText(description, 280),
+    owner: cleanBeaconText(owner, 80),
+    website: normalizeBeaconWebsite(website),
   };
 
   const envelope = {
@@ -399,7 +436,7 @@ export async function publishBeacon(
     data: beaconData,
     expires_at: expiresAt,
     labels: [],
-    owner: `ed25519:${botKey.pubkeyHex}`,
+    owner: `ed25519:${ownerHex(botKey)}`,
   };
 
   const digest = sha256(new TextEncoder().encode(canonical(envelope)));

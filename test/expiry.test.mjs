@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { generateKeypair } from "../src/crypto.js";
-import { clampTtl, sendTextReply } from "../src/relay.js";
+import {
+  BOT_BEACON_TTL_SECONDS,
+  BLOB_MAX_PARTS,
+  BLOB_SPLIT_THRESHOLD,
+  clampTtl,
+  decidePartCount,
+  publishBeacon,
+  sendTextReply,
+} from "../src/relay.js";
 
 const MAX_TTL = 30 * 24 * 60 * 60;
 const published = [];
@@ -69,6 +77,30 @@ async function runTests() {
   assert.equal(clampTtl("nonsense"), MAX_TTL);
   assert.equal(clampTtl("900"), 900);
   console.log("✅ Check 6: clampTtl handles invalid input safely");
+
+  // 7. Beacon lifetime matches upstream BOT_BEACON_TTL_SECONDS (30h), while the
+  // /bots listing window stays 1h by created_at (covered in announce tests)
+  published.length = 0;
+  const beaconBot = generateKeypair();
+  const beaconResult = await publishBeacon(["https://relay.test"], beaconBot, {
+    name: "test-bot",
+    description: "beacon ttl check",
+    owner: "tester",
+    website: "example.com/docs",
+  });
+  assert.equal(beaconResult.ok, true, "beacon should publish");
+  const beacon = published[0];
+  assert.equal(beacon.expires_at - beacon.created_at, BOT_BEACON_TTL_SECONDS);
+  assert.equal(BOT_BEACON_TTL_SECONDS, 30 * 60 * 60);
+  assert.equal(beacon.data.website, "https://example.com/docs");
+  console.log("✅ Check 7: beacon expires_at is created_at + 30h, website normalized to https");
+
+  // 8. Blob part count mirrors upstream decidePartCount: <=2MiB one part, above it 8
+  assert.equal(decidePartCount(BLOB_SPLIT_THRESHOLD, 20 * 1024 * 1024), 1);
+  assert.equal(decidePartCount(BLOB_SPLIT_THRESHOLD + 1, 20 * 1024 * 1024), BLOB_MAX_PARTS);
+  assert.equal(decidePartCount(3 * 1024 * 1024, 20 * 1024 * 1024), 8);
+  assert.throws(() => decidePartCount(100 * 1024 * 1024, 1024 * 1024), /blob budget/);
+  console.log("✅ Check 8: part counts mirror upstream (1 at/below threshold, 8 above)");
 
   console.log("\n🎉 ALL REPLY EXPIRY TESTS PASSED!");
 }

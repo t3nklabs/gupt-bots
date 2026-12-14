@@ -247,10 +247,10 @@ async function main() {
   printBanner();
   await announceBots();
 
-  // Refresh the heartbeat every BEACON_INTERVAL_MS (50 minutes by default). Beacons
-  // live 60 minutes and /bots drops anything older than an hour, so the
-  // interval must stay below the 60-minute expiry or the bots disappear
-  // between beats — one missed beat unlists them.
+  // Refresh the heartbeat every BEACON_INTERVAL_MS (50 minutes by default). Beacon
+  // events live 30h on relays (upstream BOT_BEACON_TTL_SECONDS), but /bots only lists
+  // beacons created in the last hour (BOT_ACTIVE_WINDOW_MS), so the interval must stay
+  // below 60 minutes or the bots disappear between beats — one missed beat unlists them.
   setInterval(announceBots, BEACON_INTERVAL_MS).unref();
 
   // Bitcoin Buddy: every 4h roll a 25% chance to beam BTC to everyone who

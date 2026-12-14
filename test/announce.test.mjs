@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   announceAll,
+  collectBeacons,
   formatPublishLine,
   listedBots,
   missingEverywhere,
@@ -181,6 +182,41 @@ async function runTests() {
   const reported = allResults.map((r) => r.pubkey);
   assert.deepEqual(reported, [...unique]);
   console.log("✅ Check 8: every bot key is announced and reported by its own pubkey");
+
+  // 9. Directory reads drain cursor pages like upstream collectBotBeacons:
+  // pages merge/dedupe, and a repeated cursor stops the drain instead of looping
+  const cursorsSeen = [];
+  const pageFetch = async (url) => {
+    const target = new URL(String(url));
+    const cursor = target.searchParams.get("cursor");
+    cursorsSeen.push(cursor);
+    if (cursor === null) {
+      return {
+        ok: true,
+        json: async () => ({
+          events: [
+            { id: "p1-a", collection: "gupt/bot/beacon", created_at: nowSec, owner: `ed25519:${key}` },
+            { id: "p1-b", collection: "gupt/bot/beacon", created_at: nowSec, owner: `ed25519:${key2}` },
+          ],
+          next_cursor: "page-2",
+        }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        events: [
+          { id: "p1-a", collection: "gupt/bot/beacon", created_at: nowSec, owner: `ed25519:${key}` },
+          { id: "p2-c", collection: "gupt/bot/beacon", created_at: nowSec, owner: `ed25519:${key}` },
+        ],
+        next_cursor: "page-2",
+      }),
+    };
+  };
+  const drained = await collectBeacons(RELAY_A, { since: nowSec - 3600, fetchImpl: pageFetch });
+  assert.deepEqual(drained.map((e) => e.id), ["p1-a", "p1-b", "p2-c"], "pages merge, duplicate ids deduped");
+  assert.deepEqual(cursorsSeen, [null, "page-2"], "repeated cursor stops the drain");
+  console.log("✅ Check 9: beacon pages drain by cursor without duplicates or loops");
 
   console.log("\n🎉 ALL BOT ANNOUNCEMENT TESTS PASSED!");
 }
