@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:lts-alpine
 
 # Install system dependencies: ffmpeg-free runtime (crypto/torrent/buddy
 # need only HTTPS fetch + CA certs; SVGs are generated, not transcoded)

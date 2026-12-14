@@ -17,4 +17,4 @@ Check sealed size vs `upload.max_single_bytes` before uploading; `.slice()` neve
 Announce per-relay (bot+relay attribution); verifyBots drains pages, retries; listedBots verifies signatures.
 Bots: crypto, torrent, bitcoinbuddy, weather, converter, wikipedia. Keyless upstreams only; no secrets.
 Torrent: seeders≥2 known, ≤100 sorted deduped. Weather: whole-string place, country hint. Converter: units before currencies.
-Add bot: `src/bots/mybot.js` + `BOTS` entry + banner block; test via `test-client.mjs`.
+Add bot: `src/bots/mybot.js` + `BOTS` entry + banner block; test via `test-client.mjs`. Image base: `node:lts-alpine` always.
