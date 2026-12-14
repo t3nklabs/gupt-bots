@@ -607,7 +607,7 @@ export function formatWeatherCaption(data) {
     );
   }
 
-  if (current.time) lines.push("", `_Local time ${current.time} · Open-Meteo_`);
+  if (current.time) lines.push("", `*Local time ${current.time} · Open-Meteo*`);
   return lines.join("\n");
 }
 

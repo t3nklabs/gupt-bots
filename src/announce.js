@@ -1,4 +1,11 @@
+import { ed25519 } from "@noble/curves/ed25519";
+import { sha256 } from "@noble/hashes/sha2";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+import { canonical } from "./crypto.js";
 import { publishProfile, publishBeacon } from "./relay.js";
+
+const PUBKEY_RE = /^[0-9a-f]{64}$/;
+const DEFAULT_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 export const BEACON_COLLECTION = "gupt/bot/beacon";
 export const BOT_LIST_LIMIT = 100;
@@ -147,17 +154,61 @@ export async function collectBeacons(
 }
 
 /**
+ * Recompute the event id the way upstream digestEvent() does (normalized
+ * envelope → canonical JSON → sha256) and verify the Ed25519 signature —
+ * mirrors verifyEvent/parseBotBeacon in gupt src/lib/bots.js, so the local
+ * read-back never reports a bot "listed" that the real directory would drop.
+ */
+export function verifyBeaconEvent(event) {
+  try {
+    if (!event?.id || !event?.sig || !event?.owner) return false;
+    const pubkey = ownerPubkey(event);
+    if (!PUBKEY_RE.test(pubkey)) return false;
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const norm = {
+      blobs: Array.isArray(event.blobs) ? event.blobs.map((b) => String(b).trim().toLowerCase()) : [],
+      collection: String(event.collection || "").trim().toLowerCase(),
+      created_at: Math.floor(Number(event.created_at) || nowSeconds),
+      data: event.data && typeof event.data === "object" ? event.data : {},
+      expires_at: Math.floor(Number(event.expires_at) || nowSeconds + DEFAULT_TTL_SECONDS),
+      labels: Array.isArray(event.labels) ? event.labels.map((l) => String(l).trim()) : [],
+      owner: String(event.owner || "").trim().toLowerCase(),
+    };
+    const digestHex = bytesToHex(sha256(new TextEncoder().encode(canonical(norm))));
+    if (digestHex !== event.id) return false;
+    return ed25519.verify(hexToBytes(event.sig), hexToBytes(event.id), hexToBytes(pubkey));
+  } catch {
+    return false;
+  }
+}
+
+/** Strip control chars, collapse whitespace — mirrors upstream cleanBotText. */
+function cleanBeaconName(value) {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 64);
+}
+
+/**
  * Public keys the directory would show, with the newest beacon's created_at.
- * Mirrors the client: one entry per key, stale heartbeats dropped.
+ * Mirrors the client: exact collection, valid signature, data.v==1 (when
+ * present), non-empty name, one entry per key, stale heartbeats dropped.
  */
 export function listedBots(events, { nowSeconds = Math.floor(Date.now() / 1000), windowSeconds = LIVE_WINDOW_SECONDS } = {}) {
   const since = nowSeconds - windowSeconds;
   const listed = new Map();
 
   for (const event of events || []) {
-    if (event?.collection && event.collection !== BEACON_COLLECTION) continue;
+    if (event?.collection !== BEACON_COLLECTION) continue;
+    if (!verifyBeaconEvent(event)) continue;
+    const data = event.data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) continue;
+    if (data.v !== undefined && Number(data.v) !== 1) continue;
+    if (!cleanBeaconName(data.name)) continue;
     const pubkey = ownerPubkey(event);
-    if (!pubkey) continue;
+    if (!PUBKEY_RE.test(pubkey)) continue;
     const createdAt = Math.floor(Number(event.created_at) || 0);
     if (!createdAt || createdAt < since) continue;
     const prev = listed.get(pubkey);

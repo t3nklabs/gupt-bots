@@ -253,7 +253,7 @@ export async function handleCryptoMessage({ text, sender, relays, botKey, ttlSec
     `• **24h High:** ${formatPrice(data.high24h)}\n` +
     `• **24h Low:** ${formatPrice(data.low24h)}\n` +
     `• **24h Change:** ${changeFormatted}\n\n` +
-    `_Source: ${data.source}_`;
+    `*Source: ${data.source}*`;
 
   // Send the price card as an SVG image (renders inline in chat) with the
   // text details as the caption fallback. Fall back to plain text if the

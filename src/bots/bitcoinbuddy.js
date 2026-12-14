@@ -147,18 +147,31 @@ export async function discoverSubscribers(relays, botKey, { limit = BITCOIN_BUDD
   await Promise.all(
     (relays || []).map(async (relay) => {
       try {
-        const url = new URL(`${String(relay).replace(/\/+$/, "")}/api/v1/events`);
-        url.searchParams.set("collection", "gupt/chat/dm");
-        url.searchParams.set("labels", botKey.pubkeyHex);
-        url.searchParams.set("limit", String(limit));
-        const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000) });
-        if (!res.ok) throw new Error(`relay returned ${res.status}`);
-        const data = await res.json();
-        for (const event of data?.events || []) {
-          const sender = normalizePubkey(event?.owner);
-          if (!/^[0-9a-f]{64}$/.test(sender)) continue;
-          if (sender === self) continue;
-          found.add(sender);
+        // Upstream queryEvents clamps limit to <=100 per page (relay rejects
+        // larger), so drain cursor pages until the subscriber cap is reached.
+        const PAGE_MAX = 100;
+        const seenCursors = new Set();
+        let cursor = null;
+        for (let page = 0; page < 50 && found.size < limit; page++) {
+          const url = new URL(`${String(relay).replace(/\/+$/, "")}/api/v1/events`);
+          url.searchParams.set("collection", "gupt/chat/dm");
+          url.searchParams.set("labels", self);
+          url.searchParams.set("limit", String(Math.min(PAGE_MAX, limit - found.size)));
+          if (cursor) url.searchParams.set("cursor", cursor);
+          const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000) });
+          if (!res.ok) throw new Error(`relay returned ${res.status}`);
+          const data = await res.json();
+          const batch = data?.events || [];
+          for (const event of batch) {
+            const sender = normalizePubkey(event?.owner);
+            if (!/^[0-9a-f]{64}$/.test(sender)) continue;
+            if (sender === self) continue;
+            found.add(sender);
+          }
+          const next = data?.next_cursor;
+          if (!batch.length || !next || seenCursors.has(next)) break;
+          seenCursors.add(next);
+          cursor = next;
         }
       } catch (err) {
         console.warn(`[bitcoin-buddy] Subscriber fetch failed on ${relay}: ${err?.message || err}`);
@@ -188,7 +201,7 @@ export function formatBitcoinMessage(data, { broadcast = false } = {}) {
     `• 24h High: ${formatPrice(data?.high24h)}\n` +
     `• 24h Low: ${formatPrice(data?.low24h)}\n` +
     `• 24h Change: ${changeLabel}\n\n` +
-    `_Source: ${data?.source || "Crypto"} • ${new Date().toISOString().replace("T", " ").slice(0, 16)} UTC_`
+    `*Source: ${data?.source || "Crypto"} • ${new Date().toISOString().replace("T", " ").slice(0, 16)} UTC*`
   );
 }
 

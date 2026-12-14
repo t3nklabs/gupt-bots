@@ -490,8 +490,10 @@ export function formatUnitMessage(request, result) {
   );
 }
 
+// Only escape what upstream messageFormat can unescape (ESCAPABLE set);
+// escaping anything else would leave a literal backslash in the chat.
 function escapeMarkdown(value) {
-  return String(value || "").replace(/([\\`*_[\]{}()#+\-.!|>])/g, "\\$1");
+  return String(value || "").replace(/([\\`*~[\]{}()])/g, "\\$1");
 }
 
 const HELP_TEXT =

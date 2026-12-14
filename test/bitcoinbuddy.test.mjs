@@ -56,6 +56,27 @@ const subs2 = await discoverSubscribers(["https://relay1"], { pubkeyHex: self },
 assert.deepEqual(subs2, [userB]);
 __resetBlocklistForTests([]);
 
+// Discovery drains cursor pages with limit<=100 per page (upstream relay clamp),
+// even when the total subscriber cap is 500
+{
+  const pageLimits = [];
+  const pageCursors = [];
+  const pagedFetch = async (url) => {
+    const u = new URL(String(url));
+    pageLimits.push(Number(u.searchParams.get("limit")));
+    const cursor = u.searchParams.get("cursor");
+    pageCursors.push(cursor);
+    if (!cursor) {
+      return { ok: true, json: async () => ({ events: [{ owner: `ed25519:${userA}` }], next_cursor: "p2" }) };
+    }
+    return { ok: true, json: async () => ({ events: [{ owner: `ed25519:${userB}` }], next_cursor: null }) };
+  };
+  const subs3 = await discoverSubscribers(["https://relay1"], { pubkeyHex: self }, { fetchImpl: pagedFetch, limit: 500 });
+  assert.deepEqual(new Set(subs3), new Set([userA, userB]), "second subscriber page is drained");
+  assert.ok(pageLimits.every((n) => n >= 1 && n <= 100), `page limits within upstream clamp: ${pageLimits}`);
+  assert.deepEqual(pageCursors, [null, "p2"]);
+}
+
 // Card is square with a 24h range bar; marker position + accent follow the data
 const svgBytes = buildBitcoinSvgBytes({ name: "Bitcoin", symbol: "BTC", price: 97500.5, high24h: 98000, low24h: 96000, change24h: 1.5, source: "Binance" });
 assert.ok(svgBytes instanceof Uint8Array && svgBytes.length > 500);

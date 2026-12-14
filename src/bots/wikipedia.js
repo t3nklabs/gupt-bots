@@ -171,7 +171,7 @@ export function formatSummary(summary) {
   if (!extract) return null;
 
   const lines = [`📚 *${truncate(title, 120)}*`];
-  if (description) lines.push(`_${truncate(description, 120)}_`);
+  if (description) lines.push(`*${truncate(description, 120)}*`);
   lines.push("");
   lines.push(truncate(extract, 1500));
   if (url) {

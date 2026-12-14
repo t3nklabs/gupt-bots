@@ -8,7 +8,10 @@ import {
   tally,
   verifyBots,
 } from "../src/announce.js";
-import { generateKeypair } from "../src/crypto.js";
+import { ed25519 } from "@noble/curves/ed25519";
+import { sha256 } from "@noble/hashes/sha2";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
+import { canonical, generateKeypair } from "../src/crypto.js";
 
 const RELAY_A = "https://relay-a.test";
 const RELAY_B = "https://relay-b.test";
@@ -40,7 +43,7 @@ globalThis.fetch = async (url, init = {}) => {
       return { ok: false, status: 400, json: async () => ({ error: "beacon rejected by fake relay" }) };
     }
     if (event.collection === "gupt/bot/beacon") {
-      beacons.get(relay).set(pubkey, event.created_at);
+      beacons.get(relay).set(event.id, event);
     }
     return { ok: true, status: 200, json: async () => ({ id: event.id }) };
   }
@@ -51,13 +54,7 @@ globalThis.fetch = async (url, init = {}) => {
       emptyReads.set(relay, pending - 1);
       return { ok: true, status: 200, json: async () => ({ count: 0, events: [] }) };
     }
-    const events = [...beacons.get(relay)].map(([pubkey, created_at]) => ({
-      id: `event-${pubkey.slice(0, 8)}-${created_at}`,
-      collection: "gupt/bot/beacon",
-      created_at,
-      owner: `ed25519:${pubkey}`,
-      data: { v: 1, name: `bot-${pubkey.slice(0, 6)}` },
-    }));
+    const events = [...beacons.get(relay).values()];
     return { ok: true, status: 200, json: async () => ({ count: events.length, events }) };
   }
 
@@ -158,14 +155,33 @@ async function runTests() {
   assert.deepEqual(retriedA.missing, []);
   console.log("✅ Check 6: a lagging directory read is retried instead of reported dead");
 
-  // 7. listedBots mirrors Gupt: newest beacon per key, stale heartbeats dropped
-  const key = generateKeypair().pubkeyHex;
-  const key2 = generateKeypair().pubkeyHex;
+  // 7. listedBots mirrors Gupt: signed beacons only, newest per key, stale dropped
+  const keyObj = generateKeypair();
+  const key2Obj = generateKeypair();
+  const key = keyObj.pubkeyHex;
+  const key2 = key2Obj.pubkeyHex;
+  const signedBeacon = (k, created_at, name = "bot") => {
+    const envelope = {
+      blobs: [],
+      collection: "gupt/bot/beacon",
+      created_at,
+      data: { v: 1, name, description: "", owner: "", website: "" },
+      expires_at: created_at + 30 * 60 * 60,
+      labels: [],
+      owner: `ed25519:${k.pubkeyHex}`,
+    };
+    const digest = sha256(new TextEncoder().encode(canonical(envelope)));
+    return {
+      ...envelope,
+      id: bytesToHex(digest),
+      sig: bytesToHex(ed25519.sign(digest, hexToBytes(k.privkeyHex))),
+    };
+  };
   const live = listedBots(
     [
-      { collection: "gupt/bot/beacon", owner: `ed25519:${key}`, created_at: nowSec - 300 },
-      { collection: "gupt/bot/beacon", owner: `ed25519:${key}`, created_at: nowSec - 60 },
-      { collection: "gupt/bot/beacon", owner: `ed25519:${key2}`, created_at: nowSec - 7200 },
+      signedBeacon(keyObj, nowSec - 300),
+      signedBeacon(keyObj, nowSec - 60),
+      signedBeacon(key2Obj, nowSec - 7200),
       { collection: "gupt/profiles", owner: `ed25519:${key2}`, created_at: nowSec - 60 },
     ],
     { nowSeconds: nowSec },
@@ -173,6 +189,20 @@ async function runTests() {
   assert.equal(live.size, 1, "only the recent beacon is listed");
   assert.equal(live.get(key), nowSec - 60, "the newest beacon per key wins");
   console.log("✅ Check 7: listing rules match the Gupt /bots directory");
+
+  // 7b. Forged/unsigned beacons are not listed (mirrors upstream verifyEvent):
+  // a tampered payload no longer matches the signed id, and a bare unsigned
+  // event has no signature to verify at all
+  const forged = { ...signedBeacon(keyObj, nowSec - 60), data: { v: 1, name: "forged" } };
+  const unsigned = {
+    collection: "gupt/bot/beacon",
+    owner: `ed25519:${key2}`,
+    created_at: nowSec - 60,
+    data: { v: 1, name: "unsigned" },
+  };
+  const strict = listedBots([forged, unsigned], { nowSeconds: nowSec });
+  assert.equal(strict.size, 0, "forged and unsigned beacons are dropped");
+  console.log("✅ Check 7b: forged or unsigned beacons never count as listed");
 
   // 8. Publishing is not limited to a lucky subset: every bot key is distinct
   reset();

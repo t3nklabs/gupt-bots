@@ -287,7 +287,7 @@ function entryMessage({ entry, index, total, meta, imdbId }) {
     `**#${index + 1} of ${total}** · ${entry.quality || "torrent"}`,
   ];
   if (stats) lines.push(stats);
-  if (release) lines.push(`_${release}_`);
+  if (release) lines.push(`*${release}*`);
   lines.push(`\`\`\`\n${buildMagnet(entry)}\n\`\`\``);
   return lines.join("\n");
 }
@@ -356,7 +356,7 @@ const HELP_TEXT =
   `• \`1080p tt0111161\` — filter by quality (\`4k\`, \`1080p\`, \`720p\`, \`cam\`)\n\n` +
   `Each result arrives as its own message, so you can forward just the one you want. ` +
   `Lookups are cached for ${Math.round(CACHE_TTL_MS / 60000)} minutes.\n\n` +
-  `_Results come from the public Torrentio index. Download only what you have the right to._`;
+  `*Results come from the public Torrentio index. Download only what you have the right to.*`;
 
 export async function handleTorrentMessage({ text, sender, relays, botKey, ttlSeconds }) {
   const trimmed = (text || "").trim();

@@ -256,6 +256,7 @@ export async function sendMediaReply(relays, botKey, targetPubHex, filePath, cap
     text: caption || name,
     source: options.source || "bot",
     ts: Date.now(),
+    template: options.template !== undefined ? options.template : true,
     durationMs: options.durationMs || 0,
     media: {
       key: toBase64(mediaKey),
@@ -318,6 +319,7 @@ export async function sendPreparedMedia(relays, botKey, targetPubHex, prepared, 
     text: caption || prepared.name,
     source: options.source || "bot",
     ts: Date.now(),
+    template: options.template !== undefined ? options.template : true,
     durationMs: options.durationMs || 0,
     media: {
       key: prepared.key,
@@ -451,29 +453,47 @@ export async function publishBeacon(
   return await publishEvent(relays, event);
 }
 
-/** Poll inbox events for a given bot */
+export const INBOX_PAGE_LIMIT = 50;
+export const INBOX_MAX_PAGES = 10;
+
+/** Poll inbox events for a given bot, draining cursor pages per relay */
 export async function pollInbox(relays, botKey, sinceTimestampSec = null) {
   const privBytes = hexToBytes(botKey.privkeyHex);
   const messages = [];
 
   for (const relay of relays) {
     try {
-      const params = new URLSearchParams({
-        collection: "gupt/chat/dm",
-        labels: botKey.pubkeyHex,
-        limit: "50",
-      });
-      if (sinceTimestampSec) {
-        params.set("since", String(sinceTimestampSec));
+      // Drain pages: a single limit-50 page under a sliding `since` window
+      // would silently drop bursts that fall off page one and age out.
+      const events = [];
+      const seenCursors = new Set();
+      let cursor = null;
+      for (let page = 0; page < INBOX_MAX_PAGES; page++) {
+        const params = new URLSearchParams({
+          collection: "gupt/chat/dm",
+          labels: botKey.pubkeyHex,
+          limit: String(INBOX_PAGE_LIMIT),
+        });
+        if (sinceTimestampSec) {
+          params.set("since", String(sinceTimestampSec));
+        }
+        if (cursor) params.set("cursor", cursor);
+
+        const res = await fetch(`${relay}/api/v1/events?${params}`, {
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!res.ok) break;
+
+        const data = await res.json();
+        const batch = Array.isArray(data.events) ? data.events : [];
+        events.push(...batch);
+        const next = data.next_cursor;
+        if (!batch.length || !next || seenCursors.has(next)) break;
+        seenCursors.add(next);
+        cursor = next;
       }
 
-      const res = await fetch(`${relay}/api/v1/events?${params}`, {
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) continue;
-
-      const data = await res.json();
-      for (const event of data.events || []) {
+      for (const event of events) {
         try {
           const senderPubHex = (event.owner || "").replace(/^ed25519:/i, "").trim().toLowerCase();
           if (senderPubHex === botKey.pubkeyHex) continue; // Skip own outgoing messages

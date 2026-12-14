@@ -6,6 +6,7 @@ import {
   BLOB_SPLIT_THRESHOLD,
   clampTtl,
   decidePartCount,
+  pollInbox,
   publishBeacon,
   sendTextReply,
 } from "../src/relay.js";
@@ -101,6 +102,32 @@ async function runTests() {
   assert.equal(decidePartCount(3 * 1024 * 1024, 20 * 1024 * 1024), 8);
   assert.throws(() => decidePartCount(100 * 1024 * 1024, 1024 * 1024), /blob budget/);
   console.log("✅ Check 8: part counts mirror upstream (1 at/below threshold, 8 above)");
+
+  // 9. Inbox poll drains cursor pages instead of trusting one limit-50 page
+  published.length = 0;
+  const dmSender = generateKeypair();
+  const dmRecipient = generateKeypair();
+  const sent = await sendTextReply(["https://relay.test"], dmSender, dmRecipient.pubkeyHex, "page me", {
+    source: "test-bot",
+  });
+  assert.equal(sent.ok, true);
+  const dmEvent = published[0];
+  const inboxCursors = [];
+  globalThis.fetch = async (url) => {
+    const target = new URL(String(url));
+    const cursor = target.searchParams.get("cursor");
+    inboxCursors.push(cursor);
+    if (!cursor) {
+      return { ok: true, json: async () => ({ events: [dmEvent], next_cursor: "inbox-p2" }) };
+    }
+    return { ok: true, json: async () => ({ events: [], next_cursor: null }) };
+  };
+  const inbox = await pollInbox(["https://relay.test"], dmRecipient, Math.floor(Date.now() / 1000) - 60);
+  assert.deepEqual(inboxCursors, [null, "inbox-p2"], "poll follows next_cursor");
+  assert.equal(inbox.length, 1);
+  assert.equal(inbox[0].payload.text, "page me");
+  assert.equal(inbox[0].sender, dmSender.pubkeyHex);
+  console.log("✅ Check 9: inbox poll drains cursor pages and decrypts the DM");
 
   console.log("\n🎉 ALL REPLY EXPIRY TESTS PASSED!");
 }
