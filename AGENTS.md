@@ -4,7 +4,7 @@
 **No backward compatibility:** match upstream exactly; migrate outright, no shims or dual formats.
 Verified: `besoeasy/gupt@baf8deb` (2026-12-13). Update sha/date whenever re-verifying.
 Consult: `src/lib/rabta/index.js`, `upload.js`, `mediaDecrypt.js`, `messageFormat.js`, `bots.js`, `crypto.js`, config, upstream tests.
-Procedure: fetch upstream, MATCH/DIFF table, fix code+AGENTS.md together, run `npm test`.
+Procedure: fetch upstream, MATCH/DIFF table, fix code+AGENTS.md together, run `npm test`. Commit+push `main` via `gh` after each edit.
 Client code wins over upstream prose. Sign only normalized envelopes (`ownerHex()`).
 Identity: Ed25519 `ed25519:<64-hex>`; key `sha256(X25519-ECDH)`; AES-256-GCM, 12-byte nonce.
 Profile `gupt/profiles` kind0: name≤100 about≤500 website≤500 status≤150, 90-day expiry.
