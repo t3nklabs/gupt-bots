@@ -1,12 +1,12 @@
 {
   "name": "gupt-bots",
   "version": "1.0.0",
-  "description": "Two-way bots for Gupt protocol: crypto prices, torrents, bitcoin beams, weather, and currency/unit conversion",
+  "description": "Two-way bots for Gupt protocol: crypto prices, torrents, bitcoin beams, weather, currency/unit conversion, Wikipedia, and books",
   "main": "src/index.js",
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node test/queue.test.mjs && node test/expiry.test.mjs && node test/announce.test.mjs && node test/torrent.test.mjs && node test/bitcoinbuddy.test.mjs && node test/weather.test.mjs && node test/converter.test.mjs"
+    "test": "node test/queue.test.mjs && node test/expiry.test.mjs && node test/announce.test.mjs && node test/torrent.test.mjs && node test/bitcoinbuddy.test.mjs && node test/weather.test.mjs && node test/converter.test.mjs && node test/books.test.mjs"
   },
   "dependencies": {
     "@noble/ciphers": "^0.4.0",

@@ -11,6 +11,7 @@ import {
 import { handleWeatherMessage, weatherProfile, weatherBeacon } from "./bots/weather.js";
 import { handleConverterMessage, converterProfile, converterBeacon } from "./bots/converter.js";
 import { handleWikipediaMessage, wikipediaProfile, wikipediaBeacon } from "./bots/wikipedia.js";
+import { handleBooksMessage, booksProfile, booksBeacon } from "./bots/books.js";
 import {
   announceAll,
   formatPublishLine,
@@ -68,6 +69,13 @@ const BOTS = [
     handler: handleWikipediaMessage,
     label: "wikipedia",
   },
+  {
+    key: { ...generateKeypair(), name: "Books Bot" },
+    profile: booksProfile,
+    beacon: booksBeacon,
+    handler: handleBooksMessage,
+    label: "books",
+  },
 ];
 
 const processedEventIds = new Set();
@@ -80,7 +88,7 @@ function recordEventId(id) {
 }
 
 function printBanner() {
-  const [botCrypto, botTorrent, botBuddy, botWeather, botConverter, botWikipedia] = BOTS.map((b) => b.key);
+  const [botCrypto, botTorrent, botBuddy, botWeather, botConverter, botWikipedia, botBooks] = BOTS.map((b) => b.key);
   console.log(`
 ╔═══════════════════════════════════════════════════════════════════════════════╗
 ║                            GUPT TWO-WAY BOTS                                  ║
@@ -137,6 +145,14 @@ function printBanner() {
   Public Key:   ${botWikipedia.pubkeyHex}
   Address:      ${botWikipedia.address}
   Usage:        Send a topic (e.g. "alan turing", "quantum computing", "random")
+
+  ─────────────────────────────────────────────────────────────────────────────
+  📖 [7] BOOKS BOT
+  ─────────────────────────────────────────────────────────────────────────────
+  Display Name: ${botBooks.name}
+  Public Key:   ${botBooks.pubkeyHex}
+  Address:      ${botBooks.address}
+  Usage:        Send a title or author (e.g. "dune", "frank herbert")
 
 ═══════════════════════════════════════════════════════════════════════════════
   To chat with any bot in Gupt:
