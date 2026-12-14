@@ -15,6 +15,6 @@ Mirror sender TTL (floor60s, default30d). Poll drains cursor pages (50×10); rel
 Blobs RABTA1: `"RABTA1"‖0x01‖salt16‖ct+tag`, HKDF `rabta/blob/v1`; ≤2MiB=1 part, >2MiB=8.
 Check sealed size vs `upload.max_single_bytes` before uploading; `.slice()` never `.subarray()`.
 Announce per-relay (bot+relay attribution); verifyBots drains pages, retries; listedBots verifies signatures.
-Bots: crypto, torrent, bitcoinbuddy, weather, converter, wikipedia, books. Keyless upstreams only; no secrets.
-Torrent: seeders≥2 known, ≤100 sorted deduped. Weather: whole-string place, country hint. Converter: units before currencies.
+Bots: crypto, torrent, bitcoinbuddy, weather, converter, wikipedia, books, media. Keyless upstreams only; no secrets.
+Torrent: seeders≥2, ≤100 sorted. Weather: whole-string place, country hint. Converter: units first. Media: caption format, ≤100MB, queue-serialized.
 Add bot: `src/bots/mybot.js` + `BOTS` entry + banner block; test via `test-client.mjs`. Image base: `node:lts-alpine` always.

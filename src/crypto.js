@@ -69,6 +69,28 @@ export function sealRabta1(plaintext, secretBytes) {
 }
 
 /**
+ * Inverse of sealRabta1: parse "RABTA1"|ver|salt16|ciphertext and decrypt
+ * with HKDF-SHA256(info "rabta/blob/v1", 44 bytes) from the media key.
+ * Returns the plaintext sliced to the declared original size when given
+ * (sealRabta1 pads sub-25-byte payloads to 25 bytes).
+ */
+export function unsealRabta1(sealed, secretBytes, originalSize = null) {
+  const bytes = sealed instanceof Uint8Array ? sealed : new Uint8Array(sealed);
+  if (bytes.length < 7 + 16 + 16) throw new Error("Sealed blob too short");
+  const magic = new TextDecoder().decode(bytes.slice(0, 6));
+  if (magic !== "RABTA1") throw new Error(`Bad sealed blob magic: ${magic}`);
+  if (bytes[6] !== 1) throw new Error(`Unsupported blob version: ${bytes[6]}`);
+  const salt = bytes.slice(7, 23);
+  const ciphertext = bytes.slice(23);
+  const km = hkdf(sha256, secretBytes, salt, new TextEncoder().encode("rabta/blob/v1"), 44);
+  const plain = gcm(km.slice(0, 32), km.slice(32, 44)).decrypt(ciphertext);
+  if (originalSize != null && Number.isFinite(Number(originalSize))) {
+    return plain.slice(0, Math.max(0, Math.floor(Number(originalSize))));
+  }
+  return plain;
+}
+
+/**
  * Split plaintext into up to 8 equal parts.
  */
 export function splitParts(bytes, partCount) {

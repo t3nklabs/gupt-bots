@@ -1,8 +1,11 @@
 FROM node:lts-alpine
 
-# Install system dependencies: ffmpeg-free runtime (crypto/torrent/buddy
-# need only HTTPS fetch + CA certs; SVGs are generated, not transcoded)
+# Install system dependencies: ffmpeg powers the media converter bot
+# (video→gif/mp4/webm, audio extract, image convert); curl/ca-certs for relays.
+# The media bot writes temp inputs/outputs under /tmp — give the container
+# enough tmpfs/disk for a 100MB input plus its conversion (see docker-compose).
 RUN apk add --no-cache \
+    ffmpeg \
     curl \
     ca-certificates
 

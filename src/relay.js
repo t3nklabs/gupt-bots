@@ -11,6 +11,7 @@ import {
   sealRabta1,
   splitParts,
   guessMime,
+  unsealRabta1,
 } from "./crypto.js";
 
 const DEFAULT_RELAYS = ["https://1.rabta.space"];
@@ -302,6 +303,69 @@ export async function prepareMediaUpload(relays, fileBytes, fileName, options = 
     size: bytes.byteLength,
     parts,
   };
+}
+
+/**
+ * Download and decrypt an inbound media payload ({key, nonce, parts, size})
+ * from the relays: fetch each sealed part, unseal with the media key, then
+ * AES-GCM-decrypt the concatenation with the media nonce. `maxBytes` is a
+ * hard cap on the decrypted plaintext — enforced per part so a hostile
+ * descriptor cannot stream unbounded bytes into memory.
+ */
+export async function downloadMedia(relays, media, { maxBytes = Infinity } = {}) {
+  if (!media || !Array.isArray(media.parts) || !media.parts.length) {
+    throw new Error("Invalid media descriptor: missing blob parts.");
+  }
+  if (media.parts.length > BLOB_MAX_PARTS) {
+    throw new Error(`Too many blobs: ${media.parts.length} exceeds the 8-blob event cap.`);
+  }
+  const declared = Number(media.size);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(`File too large: ${(declared / 1048576).toFixed(1)}MB exceeds the ${(maxBytes / 1048576).toFixed(0)}MB limit.`);
+  }
+
+  const mediaKey = fromBase64(media.key);
+  const chunks = [];
+  let total = 0;
+  for (const part of media.parts) {
+    const hash = String(part).toLowerCase();
+    let sealed = null;
+    let lastErr = null;
+    for (const relay of relays) {
+      try {
+        const res = await fetch(`${relay}/api/v1/blobs/${hash}`, {
+          signal: AbortSignal.timeout(120000),
+        });
+        if (!res.ok) throw new Error(`Blob fetch failed: ${res.status}`);
+        sealed = new Uint8Array(await res.arrayBuffer());
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (!sealed) throw lastErr || new Error(`Blob ${hash.slice(0, 12)}… unreachable on all relays`);
+    // Per-part sizes are unknown until unsealed; the running total is the cap.
+    // A sole part may carry sealRabta1's <25B zero-padding: slice to declared size.
+    const plain = unsealRabta1(
+      sealed,
+      mediaKey,
+      media.parts.length === 1 && Number.isFinite(declared) ? declared : null,
+    );
+    total += plain.length;
+    if (total > maxBytes) {
+      throw new Error(`File too large: exceeds the ${(maxBytes / 1048576).toFixed(0)}MB limit.`);
+    }
+    chunks.push(plain);
+  }
+
+  const joined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.length;
+  }
+  const decrypted = gcm(mediaKey, fromBase64(media.nonce)).decrypt(joined);
+  return decrypted;
 }
 
 /** Send an already-uploaded media descriptor to one recipient (no re-upload). */

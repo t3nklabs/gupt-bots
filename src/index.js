@@ -12,6 +12,7 @@ import { handleWeatherMessage, weatherProfile, weatherBeacon } from "./bots/weat
 import { handleConverterMessage, converterProfile, converterBeacon } from "./bots/converter.js";
 import { handleWikipediaMessage, wikipediaProfile, wikipediaBeacon } from "./bots/wikipedia.js";
 import { handleBooksMessage, booksProfile, booksBeacon } from "./bots/books.js";
+import { handleMediaMessage, mediaProfile, mediaBeacon } from "./bots/media.js";
 import {
   announceAll,
   formatPublishLine,
@@ -76,6 +77,15 @@ const BOTS = [
     handler: handleBooksMessage,
     label: "books",
   },
+  {
+    key: { ...generateKeypair(), name: "Media Converter Bot" },
+    profile: mediaProfile,
+    beacon: mediaBeacon,
+    handler: handleMediaMessage,
+    label: "media",
+    // Only the media bot receives attachments; others see text only.
+    acceptsMedia: true,
+  },
 ];
 
 const processedEventIds = new Set();
@@ -88,7 +98,7 @@ function recordEventId(id) {
 }
 
 function printBanner() {
-  const [botCrypto, botTorrent, botBuddy, botWeather, botConverter, botWikipedia, botBooks] = BOTS.map((b) => b.key);
+  const [botCrypto, botTorrent, botBuddy, botWeather, botConverter, botWikipedia, botBooks, botMedia] = BOTS.map((b) => b.key);
   console.log(`
 ╔═══════════════════════════════════════════════════════════════════════════════╗
 ║                            GUPT TWO-WAY BOTS                                  ║
@@ -153,6 +163,14 @@ function printBanner() {
   Public Key:   ${botBooks.pubkeyHex}
   Address:      ${botBooks.address}
   Usage:        Send a title or author (e.g. "dune", "frank herbert")
+
+  ─────────────────────────────────────────────────────────────────────────────
+  🎬 [8] MEDIA CONVERTER BOT
+  ─────────────────────────────────────────────────────────────────────────────
+  Display Name: ${botMedia.name}
+  Public Key:   ${botMedia.pubkeyHex}
+  Address:      ${botMedia.address}
+  Usage:        Attach a file (≤100MB) with caption "gif"/"mp4"/"mp3"/…
 
 ═══════════════════════════════════════════════════════════════════════════════
   To chat with any bot in Gupt:
@@ -236,9 +254,16 @@ async function pollLoop() {
           recordEventId(msg.eventId);
 
           const text = typeof msg.payload?.text === "string" ? msg.payload.text : "";
-          console.log(`[${bot.label}] Inbound from ${msg.sender.slice(0, 12)}: "${text}"`);
+          const media =
+            bot.acceptsMedia && msg.payload?.type === "media" && msg.payload?.media
+              ? msg.payload.media
+              : null;
+          console.log(
+            `[${bot.label}] Inbound from ${msg.sender.slice(0, 12)}: "${text}"${media ? ` [media ${media.name || "?"} ${media.size ?? "?"}B]` : ""}`,
+          );
           bot.handler({
             text,
+            media,
             sender: msg.sender,
             relays: RELAYS,
             botKey: bot.key,

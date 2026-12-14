@@ -8,6 +8,10 @@ services:
       - GUPT_RELAY=https://rabta.space
       - POLL_INTERVAL_MS=2500
       - NODE_ENV=production
+      - MEDIA_MAX_INPUT_MB=100
+    # Media conversions stage ≤100MB inputs/outputs under /tmp.
+    tmpfs:
+      - /tmp:size=512m,mode=1777
     logging:
       driver: "json-file"
       options:
