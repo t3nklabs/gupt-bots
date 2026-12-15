@@ -13,6 +13,7 @@ import { handleConverterMessage, converterProfile, converterBeacon } from "./bot
 import { handleWikipediaMessage, wikipediaProfile, wikipediaBeacon } from "./bots/wikipedia.js";
 import { handleBooksMessage, booksProfile, booksBeacon } from "./bots/books.js";
 import { handleMediaMessage, mediaProfile, mediaBeacon } from "./bots/media.js";
+import { handleEarthquakeMessage, earthquakeProfile, earthquakeBeacon } from "./bots/earthquake.js";
 import {
   announceAll,
   formatPublishLine,
@@ -86,6 +87,13 @@ const BOTS = [
     // Only the media bot receives attachments; others see text only.
     acceptsMedia: true,
   },
+  {
+    key: { ...generateKeypair(), name: "Earthquake Watch" },
+    profile: earthquakeProfile,
+    beacon: earthquakeBeacon,
+    handler: handleEarthquakeMessage,
+    label: "earthquake",
+  },
 ];
 
 const processedEventIds = new Set();
@@ -98,7 +106,7 @@ function recordEventId(id) {
 }
 
 function printBanner() {
-  const [botCrypto, botTorrent, botBuddy, botWeather, botConverter, botWikipedia, botBooks, botMedia] = BOTS.map((b) => b.key);
+  const [botCrypto, botTorrent, botBuddy, botWeather, botConverter, botWikipedia, botBooks, botMedia, botQuake] = BOTS.map((b) => b.key);
   console.log(`
 ╔═══════════════════════════════════════════════════════════════════════════════╗
 ║                            GUPT TWO-WAY BOTS                                  ║
@@ -171,6 +179,14 @@ function printBanner() {
   Public Key:   ${botMedia.pubkeyHex}
   Address:      ${botMedia.address}
   Usage:        Attach a file (≤100MB) with caption "gif"/"mp4"/"mp3"/…
+
+  ─────────────────────────────────────────────────────────────────────────────
+  🌋 [9] EARTHQUAKE WATCH BOT
+  ─────────────────────────────────────────────────────────────────────────────
+  Display Name: ${botQuake.name}
+  Public Key:   ${botQuake.pubkeyHex}
+  Address:      ${botQuake.address}
+  Usage:        Send "earthquakes", a place ("japan"), or a magnitude ("M6+ this week")
 
 ═══════════════════════════════════════════════════════════════════════════════
   To chat with any bot in Gupt:
