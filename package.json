@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
+    "cards": "node scripts/cards.mjs",
     "test": "node test/queue.test.mjs && node test/expiry.test.mjs && node test/announce.test.mjs && node test/torrent.test.mjs && node test/crypto.test.mjs && node test/bitcoinbuddy.test.mjs && node test/weather.test.mjs && node test/converter.test.mjs && node test/books.test.mjs && node test/media.test.mjs && node test/earthquake.test.mjs"
   },
   "dependencies": {
