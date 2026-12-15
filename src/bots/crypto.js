@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { sendMediaReply, sendTextReply } from "../relay.js";
+import {
+  CARD_BG, INK, SUB, MUT, FAINT, UP, DOWN,
+  escapeXml, eyebrow, livePill, coinAvatar, changePill, rangeBar, heroPriceSize,
+} from "../lib/card.js";
 
 export const cryptoProfile = {
   name: "Crypto Price Bot",
@@ -136,71 +140,56 @@ export async function getCryptoData(query) {
   return null;
 }
 
-function escapeXml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-/** Build a chat-friendly price card SVG (800x440, dark theme). */
+/** Build a chat-friendly price card SVG (800x440, flat black, no gradients). */
 export function buildCryptoSvg(data) {
-  const name = String(data.name || "Unknown").slice(0, 24);
-  const symbol = String(data.symbol || "?").toUpperCase().slice(0, 10);
-  const price = formatPrice(data.price);
-  const high = formatPrice(data.high24h);
-  const low = formatPrice(data.low24h);
-  const change = data.change24h !== null && data.change24h !== undefined && !isNaN(Number(data.change24h))
-    ? Number(data.change24h)
-    : null;
-  const up = change === null ? true : change >= 0;
+  const name = String(data?.name || "Unknown").slice(0, 24);
+  const symbol = String(data?.symbol || "?").toUpperCase().slice(0, 10);
+  const priceLabel = formatPrice(data?.price);
+  const highLabel = formatPrice(data?.high24h);
+  const lowLabel = formatPrice(data?.low24h);
+  const change =
+    data?.change24h !== null && data?.change24h !== undefined && !isNaN(Number(data?.change24h))
+      ? Number(data.change24h)
+      : null;
+  const up = change === null ? null : change >= 0;
+  const accent = up === null ? SUB : up ? UP : DOWN;
   const changeLabel = change === null ? "N/A" : `${change > 0 ? "+" : ""}${change.toFixed(2)}%`;
-  const arrow = change === null ? "" : up ? "▲" : "▼";
-  const accent = up ? "#22c55e" : "#ef4444";
-  const accentSoft = up ? "rgba(34,197,94,0.16)" : "rgba(239,68,68,0.16)";
-  const source = String(data.source || "Crypto");
+  const pill = changePill(40, 238, changeLabel, up);
+  const bar = rangeBar({
+    x: 40, y: 324, w: 720,
+    price: data?.price, high: data?.high24h, low: data?.low24h, up: up !== false,
+  });
+  const pctLabel = bar.hasRange && bar.hasPrice ? `${Math.round(bar.pct * 100)}% up the range` : "flat range";
+  const source = String(data?.source || "Crypto");
   const stamp = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
-  const letter = (symbol[0] || "?").toUpperCase();
+  // Right-aligned HIGH label + value as separate texts (tspans inside an
+  // end-anchored text mis-anchor in some SVG renderers).
+  const highValueW = highLabel.length * 9.4;
 
-  return `<?xml version="1.0" encoding="UTF-8"?>\n` +
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="440" viewBox="0 0 800 440" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">\n` +
-    `  <defs>\n` +
-    `    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">\n` +
-    `      <stop offset="0" stop-color="#0f172a"/>\n` +
-    `      <stop offset="1" stop-color="#1e293b"/>\n` +
-    `    </linearGradient>\n` +
-    `    <linearGradient id="coin" x1="0" y1="0" x2="1" y2="1">\n` +
-    `      <stop offset="0" stop-color="#fbbf24"/>\n` +
-    `      <stop offset="1" stop-color="#f59e0b"/>\n` +
-    `    </linearGradient>\n` +
-    `  </defs>\n` +
-    `  <rect x="0" y="0" width="800" height="440" rx="28" fill="url(#bg)"/>\n` +
-    `  <rect x="1.5" y="1.5" width="797" height="437" rx="26.5" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="3"/>\n` +
-    `  <circle cx="700" cy="70" r="120" fill="rgba(245,158,11,0.08)"/>\n` +
-    `  <circle cx="90" cy="380" r="90" fill="rgba(255,255,255,0.03)"/>\n` +
-    `  <circle cx="104" cy="104" r="40" fill="url(#coin)"/>\n` +
-    `  <text x="104" y="119" text-anchor="middle" font-size="42" font-weight="800" fill="#0f172a">${escapeXml(letter)}</text>\n` +
-    `  <text x="164" y="92" font-size="36" font-weight="800" fill="#ffffff">${escapeXml(name)}</text>\n` +
-    `  <text x="164" y="124" font-size="22" font-weight="600" letter-spacing="3" fill="#94a3b8">${escapeXml(symbol)} / USD</text>\n` +
-    `  <g>\n` +
-    `    <rect x="592" y="72" width="144" height="40" rx="20" fill="rgba(34,197,94,0.15)" stroke="rgba(34,197,94,0.5)" stroke-width="1.5"/>\n` +
-    `    <circle cx="616" cy="92" r="6" fill="#22c55e"/>\n` +
-    `    <text x="676" y="99" text-anchor="middle" font-size="19" font-weight="700" letter-spacing="2" fill="#4ade80">LIVE</text>\n` +
-    `  </g>\n` +
-    `  <text x="64" y="212" font-size="20" font-weight="600" letter-spacing="4" fill="#64748b">CURRENT PRICE</text>\n` +
-    `  <text x="60" y="282" font-size="72" font-weight="800" fill="#ffffff">${escapeXml(price)}</text>\n` +
-    `  <g>\n` +
-    `    <rect x="60" y="312" width="190" height="48" rx="24" fill="${accentSoft}" stroke="${accent}" stroke-width="1.5"/>\n` +
-    `    <text x="155" y="343" text-anchor="middle" font-size="24" font-weight="800" fill="${accent}">${escapeXml(`${arrow} ${changeLabel}`)}</text>\n` +
-    `  </g>\n` +
-    `  <text x="640" y="343" text-anchor="middle" font-size="20" font-weight="600" fill="#64748b">24h</text>\n` +
-    `  <line x1="60" y1="384" x2="740" y2="384" stroke="rgba(255,255,255,0.10)" stroke-width="2"/>\n` +
-    `  <text x="64" y="412" font-size="18" font-weight="600" letter-spacing="2" fill="#64748b">HIGH  <tspan fill="#e2e8f0" font-weight="800">${escapeXml(high)}</tspan></text>\n` +
-    `  <text x="330" y="412" font-size="18" font-weight="600" letter-spacing="2" fill="#64748b">LOW  <tspan fill="#e2e8f0" font-weight="800">${escapeXml(low)}</tspan></text>\n` +
-    `  <text x="736" y="412" text-anchor="end" font-size="16" font-weight="600" fill="#475569">${escapeXml(source)} • ${escapeXml(stamp)}</text>\n` +
-    `</svg>\n`;
+    `<rect x="0" y="0" width="800" height="440" rx="28" fill="${CARD_BG}"/>\n` +
+    `<rect x="1" y="1" width="798" height="438" rx="27" fill="none" stroke="rgba(255,255,255,0.09)"/>\n` +
+    coinAvatar(symbol, 40, 38, 66) + "\n" +
+    `<text x="122" y="72" font-size="31" font-weight="800" fill="${INK}">${escapeXml(name)}</text>\n` +
+    `<text x="123" y="97" font-size="15" font-weight="600" letter-spacing="2.5" fill="${SUB}">${escapeXml(symbol)} / USD</text>\n` +
+    livePill(652, 40) + "\n" +
+    eyebrow(40, 150, "CURRENT PRICE") + "\n" +
+    `<text x="38" y="216" font-size="${heroPriceSize(priceLabel)}" font-weight="800" letter-spacing="-1" fill="${INK}">${escapeXml(priceLabel)}</text>\n` +
+    pill.svg + "\n" +
+    `<text x="${40 + pill.width + 14}" y="264" font-size="16" font-weight="500" fill="${MUT}">past 24 hours</text>\n` +
+    eyebrow(40, 312, "24H RANGE") + "\n" +
+    bar.svg + "\n" +
+    `<text x="758" y="312" text-anchor="end" font-size="15" font-weight="700" fill="${accent}">${escapeXml(pctLabel)}</text>\n` +
+    `<text x="40" y="362" font-size="15" font-weight="600" fill="${MUT}">LOW&#160;&#160;<tspan fill="${INK}" font-weight="800">${escapeXml(lowLabel)}</tspan></text>\n` +
+    `<text x="${Math.round(758 - highValueW - 14)}" y="362" text-anchor="end" font-size="15" font-weight="600" fill="${MUT}">HIGH</text>\n` +
+    `<text x="758" y="362" text-anchor="end" font-size="15" font-weight="800" fill="${INK}">${escapeXml(highLabel)}</text>\n` +
+    `<line x1="40" y1="382" x2="760" y2="382" stroke="rgba(255,255,255,0.08)"/>\n` +
+    `<text x="40" y="406" font-size="13" font-weight="600" fill="${FAINT}">${escapeXml(source)}</text>\n` +
+    `<text x="758" y="406" text-anchor="end" font-size="13" font-weight="500" fill="${FAINT}">${escapeXml(stamp)}</text>\n` +
+    `</svg>\n`
+  );
 }
 
 export async function handleCryptoMessage({ text, sender, relays, botKey, ttlSeconds }) {

@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { sendMediaReply, sendTextReply } from "../relay.js";
+import {
+  CARD_BG, INK, SUB, MUT,
+  escapeXml, droplet, windIcon, clockIcon, pinIcon, weatherIcon,
+} from "../lib/card.js";
 
 // Open-Meteo: keyless geocoding + forecast, no signup and no rate limit worth
 // worrying about at bot volume (free tier: 10k calls/day, 600/min).
@@ -52,15 +56,6 @@ function num(value) {
 function truncate(value, max) {
   const str = String(value ?? "");
   return str.length > max ? `${str.slice(0, max - 1)}…` : str;
-}
-
-function escapeXml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }
 
 // ─── WMO weather interpretation codes ──────────────────────────────────────
@@ -611,176 +606,116 @@ export function formatWeatherCaption(data) {
   return lines.join("\n");
 }
 
-// ─── Weather card (SVG, drawn with shapes so no emoji font is needed) ──────
+// ─── Weather card (SVG on flat black, drawn with shapes, no emoji font) ────
 const CARD_WIDTH = 800;
 const CARD_HEIGHT = 510;
 
-function weatherIcon(kind, cx, cy, s = 1) {
-  const cloud = (dy = 0) =>
-    `<g transform="translate(${cx},${cy + dy}) scale(${s})">` +
-    `<circle cx="-30" cy="2" r="19" fill="#cbd5e1"/>` +
-    `<circle cx="0" cy="-14" r="26" fill="#e2e8f0"/>` +
-    `<circle cx="32" cy="4" r="17" fill="#cbd5e1"/>` +
-    `<rect x="-49" y="2" width="98" height="20" rx="10" fill="#cbd5e1"/>` +
-    `</g>`;
-
-  const sun = (dx, dy, r) => {
-    let rays = "";
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (i * Math.PI) / 4;
-      const inner = r + 7;
-      const outer = r + 19;
-      rays +=
-        `<line x1="${(dx + Math.cos(angle) * inner).toFixed(1)}" y1="${(dy + Math.sin(angle) * inner).toFixed(1)}" ` +
-        `x2="${(dx + Math.cos(angle) * outer).toFixed(1)}" y2="${(dy + Math.sin(angle) * outer).toFixed(1)}" ` +
-        `stroke="#fbbf24" stroke-width="${(5 * s).toFixed(1)}" stroke-linecap="round"/>`;
-    }
-    return `${rays}<circle cx="${dx}" cy="${dy}" r="${r}" fill="#fbbf24"/>`;
-  };
-
-  // A full moon with craters: reads as night without a mask or a seam.
-  const moon = (dx, dy, r) =>
-    `<circle cx="${dx}" cy="${dy}" r="${r}" fill="#e2e8f0"/>` +
-    `<circle cx="${(dx - r * 0.3).toFixed(1)}" cy="${(dy - r * 0.25).toFixed(1)}" r="${(r * 0.2).toFixed(1)}" fill="#cbd5e1"/>` +
-    `<circle cx="${(dx + r * 0.28).toFixed(1)}" cy="${(dy + r * 0.3).toFixed(1)}" r="${(r * 0.13).toFixed(1)}" fill="#cbd5e1"/>` +
-    `<circle cx="${(dx + r * 0.1).toFixed(1)}" cy="${(dy - r * 0.55).toFixed(1)}" r="${(r * 0.1).toFixed(1)}" fill="#cbd5e1"/>`;
-
-  const drops = (count, dy, color) => {
-    let out = "";
-    for (let i = 0; i < count; i += 1) {
-      const x = cx + (i - (count - 1) / 2) * 24 * s;
-      const y = cy + dy;
-      out +=
-        `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x - 6 * s).toFixed(1)}" y2="${(y + 16 * s).toFixed(1)}" ` +
-        `stroke="${color}" stroke-width="${(5 * s).toFixed(1)}" stroke-linecap="round"/>`;
-    }
-    return out;
-  };
-
-  const flakes = (count, dy) => {
-    let out = "";
-    for (let i = 0; i < count; i += 1) {
-      const x = cx + (i - (count - 1) / 2) * 26 * s;
-      const y = cy + dy;
-      out +=
-        `<line x1="${(x - 6 * s).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x + 6 * s).toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-width="${(3.5 * s).toFixed(1)}" stroke-linecap="round"/>` +
-        `<line x1="${x.toFixed(1)}" y1="${(y - 6 * s).toFixed(1)}" x2="${x.toFixed(1)}" y2="${(y + 6 * s).toFixed(1)}" stroke="#e2e8f0" stroke-width="${(3.5 * s).toFixed(1)}" stroke-linecap="round"/>`;
-    }
-    return out;
-  };
-
-  const fogBars = (count, dy) => {
-    let out = "";
-    for (let i = 0; i < count; i += 1) {
-      const y = cy + dy + i * 13 * s;
-      const width = (88 - i * 14) * s;
-      out +=
-        `<rect x="${(cx - width / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" ` +
-        `height="${(5 * s).toFixed(1)}" rx="${(2.5 * s).toFixed(1)}" fill="#94a3b8"/>`;
-    }
-    return out;
-  };
-
-  switch (kind) {
-    case "sun":
-      return sun(cx, cy, 30 * s);
-    case "moon":
-      return moon(cx, cy, 30 * s);
-    case "partly":
-      return `${sun(cx + 22 * s, cy - 22 * s, 17 * s)}${cloud(4 * s)}`;
-    case "fog":
-      return `${cloud(0)}${fogBars(3, 26 * s)}`;
-    case "drizzle":
-      return `${cloud(0)}${drops(3, 28 * s, "#7dd3fc")}`;
-    case "rain":
-      return `${cloud(0)}${drops(4, 28 * s, "#38bdf8")}`;
-    case "snow":
-      return `${cloud(0)}${flakes(3, 34 * s)}`;
-    case "storm":
-      return (
-        `${cloud(0)}` +
-        `<path d="M ${cx + 2 * s} ${cy + 20 * s} l ${-16 * s} ${26 * s} h ${13 * s} l ${-9 * s} ${24 * s} l ${26 * s} ${-32 * s} h ${-13 * s} z" fill="#fbbf24"/>`
-      );
-    default:
-      return cloud(0);
-  }
-}
-
-function statColumn(x, label, value) {
+function statTile(x, iconSvg, label, value, valueSize = 22) {
   return (
-    `<text x="${x}" y="386" font-size="13" font-weight="700" letter-spacing="2" fill="#64748b">${escapeXml(label)}</text>` +
-    `<text x="${x}" y="416" font-size="23" font-weight="800" fill="#e2e8f0">${escapeXml(value)}</text>`
+    `<rect x="${x}" y="306" width="232" height="78" rx="16" fill="rgba(255,255,255,0.045)" stroke="rgba(255,255,255,0.08)"/>` +
+    iconSvg +
+    `<text x="${x + 64}" y="334" font-size="11" font-weight="700" letter-spacing="2" fill="${MUT}">${escapeXml(label)}</text>` +
+    `<text x="${x + 64}" y="362" font-size="${valueSize}" font-weight="800" fill="${INK}">${escapeXml(value)}</text>`
   );
 }
 
-/** Build a chat-friendly weather card SVG (800x510, dark theme). */
+/** Build a chat-friendly weather card SVG (800x510, flat black, no gradients). */
 export function buildWeatherSvg(data) {
   const { place, current, daily, nowcast, unitLabels: units } = data;
   const name = truncate(place?.name || "Unknown", 26);
   const region = truncate(regionLabel(place), 46);
   const nameSize = name.length > 18 ? 30 : 36;
-  const unitLetter = units.temp.replace("°", "");
   const night = !current.isDay && (current.icon === "sun" || current.icon === "partly");
-  const iconKind = night ? (current.icon === "partly" ? "partly-night" : "moon") : current.icon;
-  const iconSvg =
-    iconKind === "partly-night"
-      ? `${weatherIcon("moon", 630, 182, 1.05)}${weatherIcon("cloud", 648, 214, 1.15)}`
-      : weatherIcon(iconKind, 648, 205, 1.5);
+  const iconKind = night ? (current.icon === "partly" ? "partly" : "moon") : current.icon;
 
-  const columns = daily.slice(0, 3);
-  const columnX = [48, 300, 552];
-  const forecast = columns
-    .map((day, index) => {
-      const x = columnX[index];
-      const rain = day.rainChance === null ? "—" : `${Math.round(day.rainChance)}% rain`;
-      return (
-        `<text x="${x}" y="462" font-size="13" font-weight="700" letter-spacing="2" fill="#64748b">${escapeXml(dayName(day.date).toUpperCase())}</text>` +
-        `<text x="${x}" y="488" font-size="20" font-weight="800" fill="#e2e8f0">` +
-        `${escapeXml(`${Math.round(day.max)}° / ${Math.round(day.min)}°`)}` +
-        `<tspan dx="10" font-size="14" font-weight="600" fill="#38bdf8">${escapeXml(rain)}</tspan>` +
-        `</text>`
+  const halo =
+    `<circle cx="632" cy="168" r="102" fill="rgba(255,255,255,0.04)"/>` +
+    `<circle cx="632" cy="168" r="102" fill="none" stroke="rgba(255,255,255,0.09)"/>`;
+  const iconSvg = halo + weatherIcon(iconKind, 632, 168, 1.5, { night });
+
+  const humidityTile = statTile(
+    40,
+    droplet(78, 338, 1.15),
+    "HUMIDITY",
+    `${Math.round(current.humidity)}%`,
+  );
+  const windTile = statTile(
+    284,
+    windIcon(322, 345),
+    "WIND",
+    `${round1(current.wind)} ${units.wind}`,
+  );
+  const thirdTile = nowcast
+    ? statTile(
+        528,
+        clockIcon(566, 345),
+        `NEXT ${String(nowcast.window).toUpperCase()}`,
+        nowcast.short,
+        String(nowcast.short).length > 12 ? 20 : 22,
+      )
+    : statTile(
+        528,
+        droplet(566, 345, 1.15),
+        "PRECIPITATION",
+        `${Number(current.precip).toFixed(1)} ${units.precip}`,
       );
-    })
-    .join("");
+
+  const days = (daily || []).slice(0, 3);
+  let forecast = "";
+  if (days.length) {
+    const allMin = Math.min(...days.map((d) => d.min));
+    const allMax = Math.max(...days.map((d) => d.max));
+    const span = Math.max(1, allMax - allMin);
+    forecast = days
+      .map((day, i) => {
+        const x = 40 + i * 244;
+        const y = 398;
+        const w = 232;
+        const tempSize = `${Math.round(day.max)}°`;
+        const rain = day.rainChance === null || day.rainChance === undefined ? "—" : `${Math.round(day.rainChance)}%`;
+        const kind = night && (day.icon === "sun" || day.icon === "partly") ? "partly" : day.icon;
+        const loX = x + 20 + ((day.min - allMin) / span) * (w - 40);
+        const hiX = x + 20 + ((day.max - allMin) / span) * (w - 40);
+        return (
+          `<rect x="${x}" y="${y}" width="${w}" height="88" rx="16" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.07)"/>` +
+          `<text x="${x + 20}" y="${y + 27}" font-size="12" font-weight="700" letter-spacing="2" fill="${MUT}">${escapeXml(dayName(day.date).toUpperCase())}</text>` +
+          weatherIcon(kind, x + w - 38, y + 29, 0.42, { night }) +
+          `<text x="${x + 20}" y="${y + 55}" font-size="20" font-weight="800" fill="${INK}">${escapeXml(tempSize)} <tspan fill="${MUT}" font-weight="600" font-size="16">/ ${escapeXml(`${Math.round(day.min)}°`)}</tspan></text>` +
+          `<rect x="${x + 20}" y="${y + 64}" width="${w - 40}" height="6" rx="3" fill="rgba(255,255,255,0.09)"/>` +
+          `<rect x="${Math.round(loX)}" y="${y + 64}" width="${Math.max(6, Math.round(hiX - loX))}" height="6" rx="3" fill="#38bdf8"/>` +
+          droplet(x + 26, y + 77, 0.55) +
+          `<text x="${x + 38}" y="${y + 81}" font-size="13" font-weight="600" fill="#7dd3fc">${escapeXml(rain)}</text>`
+        );
+      })
+      .join("");
+  }
+
+  const label = truncate(current.label, 32);
+  const timePill = current.time
+    ? `<rect x="640" y="28" width="120" height="30" rx="15" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.08)"/>` +
+      `<text x="700" y="48" text-anchor="middle" font-size="13" font-weight="600" fill="${SUB}">${escapeXml(current.time)} local</text>`
+    : "";
 
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" viewBox="0 0 ${CARD_WIDTH} ${CARD_HEIGHT}" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">\n` +
-    `<defs>\n` +
-    `<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">\n` +
-    `<stop offset="0" stop-color="#0b1220"/>\n` +
-    `<stop offset="1" stop-color="#172033"/>\n` +
-    `</linearGradient>\n` +
-    `<linearGradient id="temp" x1="0" y1="0" x2="1" y2="0">\n` +
-    `<stop offset="0" stop-color="#ffffff"/>\n` +
-    `<stop offset="1" stop-color="#bae6fd"/>\n` +
-    `</linearGradient>\n` +
-    `</defs>\n` +
-    `<rect x="0" y="0" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" rx="28" fill="url(#bg)"/>\n` +
-    `<rect x="1.5" y="1.5" width="${CARD_WIDTH - 3}" height="${CARD_HEIGHT - 3}" rx="26.5" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="3"/>\n` +
-    `<circle cx="700" cy="60" r="130" fill="rgba(56,189,248,0.07)"/>\n` +
-    `<circle cx="80" cy="470" r="90" fill="rgba(255,255,255,0.03)"/>\n` +
-    `<text x="48" y="76" font-size="${nameSize}" font-weight="800" fill="#ffffff">${escapeXml(name)}</text>\n` +
-    `<text x="48" y="106" font-size="18" font-weight="600" fill="#94a3b8">${escapeXml(region)}</text>\n` +
-    (current.time
-      ? `<text x="752" y="76" text-anchor="end" font-size="16" font-weight="600" fill="#64748b">${escapeXml(current.time)} local</text>\n`
-      : "") +
-    iconSvg +
-    `\n` +
-    `<text x="44" y="268" font-size="108" font-weight="800" fill="url(#temp)">${escapeXml(Math.round(current.temp))}°<tspan font-size="44" fill="#94a3b8">${escapeXml(unitLetter)}</tspan></text>\n` +
-    `<text x="48" y="306" font-size="22" font-weight="700" fill="#e2e8f0">${escapeXml(truncate(current.label, 32))}</text>\n` +
-    `<text x="48" y="334" font-size="17" font-weight="600" fill="#64748b">Feels like ${escapeXml(`${round1(current.feels)}${units.temp}`)}</text>\n` +
-    `<line x1="48" y1="356" x2="752" y2="356" stroke="rgba(255,255,255,0.10)" stroke-width="2"/>\n` +
-    statColumn(48, "HUMIDITY", `${Math.round(current.humidity)}%`) +
-    statColumn(300, "WIND", `${round1(current.wind)} ${units.wind}`) +
-    (nowcast
-      ? statColumn(552, `NEXT ${nowcast.window.toUpperCase()}`, nowcast.short)
-      : statColumn(552, "PRECIPITATION", `${round1(current.precip)} ${units.precip}`)) +
-    `\n` +
-    `<line x1="48" y1="436" x2="752" y2="436" stroke="rgba(255,255,255,0.10)" stroke-width="2"/>\n` +
+    `<rect x="0" y="0" width="${CARD_WIDTH}" height="${CARD_HEIGHT}" rx="28" fill="${CARD_BG}"/>\n` +
+    `<rect x="1" y="1" width="${CARD_WIDTH - 2}" height="${CARD_HEIGHT - 2}" rx="27" fill="none" stroke="rgba(255,255,255,0.09)"/>\n` +
+    pinIcon(50, 52) +
+    `<text x="68" y="62" font-size="${nameSize}" font-weight="800" fill="${INK}">${escapeXml(name)}</text>\n` +
+    `<text x="69" y="86" font-size="16" font-weight="500" fill="${SUB}">${escapeXml(region)}</text>\n` +
+    timePill + "\n" +
+    iconSvg + "\n" +
+    `<text x="38" y="212" font-size="104" font-weight="800" letter-spacing="-2" fill="${INK}">${escapeXml(Math.round(current.temp))}°</text>\n` +
+    `<rect x="40" y="230" width="${30 + label.length * 9}" height="34" rx="17" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.09)"/>` +
+    `<text x="56" y="252" font-size="16" font-weight="700" fill="${INK}">${escapeXml(label)}</text>\n` +
+    `<text x="40" y="288" font-size="16" fill="${MUT}">Feels like <tspan fill="${SUB}" font-weight="700">${escapeXml(`${round1(current.feels)}${units.temp}`)}</tspan></text>\n` +
+    humidityTile +
+    windTile +
+    thirdTile +
+    "\n" +
     forecast +
-    `\n` +
-    `</svg>\n`
+    "\n</svg>\n"
   );
 }
 
