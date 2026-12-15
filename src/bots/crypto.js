@@ -5,7 +5,7 @@ import path from "node:path";
 import { sendMediaReply, sendTextReply } from "../relay.js";
 import {
   CARD_BG, INK, SUB, MUT, FAINT, UP, DOWN,
-  escapeXml, eyebrow, livePill, coinAvatar, changePill, rangeBar, heroPriceSize,
+  escapeXml, eyebrow, livePill, coinAvatar, changePill, rangeBar, heroPriceSize, formatPrice,
 } from "../lib/card.js";
 
 export const cryptoProfile = {
@@ -20,18 +20,6 @@ export const cryptoBeacon = {
   owner: "Antigravity",
   website: "https://github.com/t3nklabs/gupt-bots",
 };
-
-function formatPrice(num) {
-  if (num === null || num === undefined || isNaN(num)) return "N/A";
-  const val = Number(num);
-  if (val >= 1) {
-    return "$" + val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  } else if (val >= 0.01) {
-    return "$" + val.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-  } else {
-    return "$" + val.toFixed(8).replace(/0+$/, "0");
-  }
-}
 
 async function fetchFromBinance(symbol) {
   const sym = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");

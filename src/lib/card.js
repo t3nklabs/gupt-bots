@@ -136,6 +136,21 @@ export function rangeBar({ x, y, w, price, high, low, up, barH = 10, markerR = 1
   return { svg, pct, hasRange, hasPrice };
 }
 
+/** Tiered USD price: 2dp at $1+, 4dp below, trimmed 8dp for tiny coins. */
+export function formatPrice(num) {
+  if (num === null || num === undefined || Number.isNaN(Number(num))) return "N/A";
+  const val = Number(num);
+  if (val >= 1) return "$" + val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (val >= 0.01) return "$" + val.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  return "$" + val.toFixed(8).replace(/0+$/, "0");
+}
+
+/** USD price always at 2dp (Bitcoin Buddy cards and captions). */
+export function formatPriceFixed(num) {
+  if (num === null || num === undefined || Number.isNaN(Number(num))) return "N/A";
+  return "$" + Number(num).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 /** Font size for a hero price so long labels stay on the card. */
 export function heroPriceSize(label, base = 70) {
   const n = String(label ?? "").length;

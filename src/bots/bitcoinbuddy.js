@@ -8,7 +8,7 @@ import {
 import { getCryptoData } from "./crypto.js";
 import {
   CARD_BG, INK, SUB, MUT, FAINT, UP, DOWN,
-  escapeXml, eyebrow, livePill, coinAvatar, changePill, rangeBar, heroPriceSize,
+  escapeXml, eyebrow, livePill, coinAvatar, changePill, rangeBar, heroPriceSize, formatPriceFixed,
 } from "../lib/card.js";
 
 export const bitcoinBuddyProfile = {
@@ -57,11 +57,6 @@ function clampFloat(value, fallback, min, max) {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, num));
-}
-
-function formatPrice(num) {
-  if (num === null || num === undefined || isNaN(Number(num))) return "N/A";
-  return "$" + Number(num).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /** 25%-chance roll, injectable for tests. */
@@ -201,9 +196,9 @@ export function formatBitcoinMessage(data, { broadcast = false } = {}) {
   const head = broadcast ? "📡 **Bitcoin Buddy beam** 🟠\n\n" : "🟠 **Bitcoin Buddy**\n\n";
   return (
     head +
-    `**BTC / USD:** ${formatPrice(data?.price)}\n` +
-    `• 24h High: ${formatPrice(data?.high24h)}\n` +
-    `• 24h Low: ${formatPrice(data?.low24h)}\n` +
+    `**BTC / USD:** ${formatPriceFixed(data?.price)}\n` +
+    `• 24h High: ${formatPriceFixed(data?.high24h)}\n` +
+    `• 24h Low: ${formatPriceFixed(data?.low24h)}\n` +
     `• 24h Change: ${changeLabel}\n\n` +
     `*Source: ${data?.source || "Crypto"} • ${new Date().toISOString().replace("T", " ").slice(0, 16)} UTC*`
   );
@@ -248,10 +243,10 @@ export function buildBitcoinBuddySvg(data) {
   const pill = changePill(60, 384, changeLabel, up, { fs: 20 });
   const bar = rangeBar({ x: 60, y: 506, w: 680, price, high, low, up: up !== false, barH: 14, markerR: 13 });
 
-  const priceLabel = hasPrice ? formatPrice(price) : "N/A";
+  const priceLabel = hasPrice ? formatPriceFixed(price) : "N/A";
   const showRange = Number.isFinite(high) && Number.isFinite(low);
-  const highLabel = showRange ? formatPrice(high) : "N/A";
-  const lowLabel = showRange ? formatPrice(low) : "N/A";
+  const highLabel = showRange ? formatPriceFixed(high) : "N/A";
+  const lowLabel = showRange ? formatPriceFixed(low) : "N/A";
   const pctLabel = bar.hasRange && bar.hasPrice ? `${Math.round(bar.pct * 100)}% up the range` : "flat range";
 
   let insight = "24h high/low unavailable right now.";
