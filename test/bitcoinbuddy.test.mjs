@@ -158,4 +158,25 @@ assert.ok(svgBytes instanceof Uint8Array && svgBytes.length > 500);
   assert.equal(res.media, true);
 }
 
+// Flat-black card: insight line, low/high tiles, no gradients, clean nulls
+{
+  const svg = new TextDecoder().decode(svgBytes);
+  assert.match(svg, /fill="#000000"/, "background is one flat color");
+  assert.doesNotMatch(svg, /gradient/i, "no gradients anywhere on the card");
+  assert.match(svg, /closer to the high than the low/, "insight line names the nearer end");
+  assert.match(svg, /24H LOW/);
+  assert.match(svg, /24H HIGH/);
+  // 96000 vs price 97500.5 -> -1.5%; 98000 vs price -> +0.5%
+  assert.match(svg, /-1\.5%/);
+  assert.match(svg, /\+0\.5%/);
+
+  const flat = new TextDecoder().decode(buildBitcoinSvgBytes({ price: 95000, high24h: 96000, low24h: 96000, change24h: 0, source: "X" }));
+  assert.match(flat, /range is flat/, "flat range gets the flat insight wording");
+
+  const empty = new TextDecoder().decode(buildBitcoinSvgBytes(null));
+  assert.match(empty, /N\/A/);
+  assert.doesNotMatch(empty, /NaN|undefined/, "missing data never renders NaN tiles");
+  assert.doesNotMatch(empty, /gradient/i);
+}
+
 console.log("bitcoinbuddy.test.mjs: all assertions passed");

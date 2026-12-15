@@ -291,6 +291,16 @@ async function runTests() {
   assert.match(formatWeatherCaption(nightData), /^🌙/);
   console.log("✅ Check 13: clear nights get a moon, not a sun");
 
+  // 13b. Flat black everywhere: no gradients in any variant, one bg color
+  for (const code of iconCodes) {
+    const variant = { ...data, current: { ...data.current, code, ...describeWeather(code) } };
+    const svg = buildWeatherSvg(variant);
+    assert.doesNotMatch(svg, /gradient/i, `code ${code}: card uses no gradients`);
+    assert.match(svg, /fill="#000000"/, `code ${code}: background is flat black`);
+  }
+  assert.doesNotMatch(nightSvg, /gradient/i, "night card uses no gradients");
+  console.log("✅ Check 13b: every weather variant is flat black with no gradients");
+
   // 14. Card escapes hostile place names (they arrive from a public API)
   const hostile = {
     ...data,
