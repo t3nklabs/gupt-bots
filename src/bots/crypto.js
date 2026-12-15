@@ -21,6 +21,17 @@ export const cryptoBeacon = {
   website: "https://github.com/t3nklabs/gupt-bots",
 };
 
+/** Compact USD volume ($812.3M), or null when the source gave none. */
+export function formatVolume(num) {
+  if (num === null || num === undefined || num === "") return null;
+  const val = Number(num);
+  if (!Number.isFinite(val) || val < 0) return null;
+  if (val >= 1e9) return `$${(val / 1e9).toFixed(1)}B`;
+  if (val >= 1e6) return `$${(val / 1e6).toFixed(1)}M`;
+  if (val >= 1e3) return `$${(val / 1e3).toFixed(1)}K`;
+  return `$${Math.round(val)}`;
+}
+
 async function fetchFromBinance(symbol) {
   const sym = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const pairs = [`${sym}USDT`, `${sym}BUSD`, `${sym}USDC`];
@@ -39,6 +50,7 @@ async function fetchFromBinance(symbol) {
         high24h: parseFloat(data.highPrice),
         low24h: parseFloat(data.lowPrice),
         change24h: parseFloat(data.priceChangePercent),
+        volume24h: parseFloat(data.quoteVolume),
         source: "Binance",
       };
     } catch {}
@@ -73,6 +85,7 @@ async function fetchFromCoinGecko(query) {
       high24h: m.high_24h,
       low24h: m.low_24h,
       change24h: m.price_change_percentage_24h,
+      volume24h: m.total_volume,
       source: "CoinGecko",
     };
   } catch {
@@ -100,6 +113,7 @@ async function fetchFromCoinCap(query) {
       high24h: price * (1 + Math.abs(change) / 200), // Approximate if not directly given
       low24h: price * (1 - Math.abs(change) / 200),
       change24h: change,
+      volume24h: parseFloat(d.volumeUsd24Hr),
       source: "CoinCap",
     };
   } catch {
@@ -148,6 +162,7 @@ export function buildCryptoSvg(data) {
     price: data?.price, high: data?.high24h, low: data?.low24h, up: up !== false,
   });
   const pctLabel = bar.hasRange && bar.hasPrice ? `${Math.round(bar.pct * 100)}% up the range` : "flat range";
+  const volumeLabel = formatVolume(data?.volume24h);
   const source = String(data?.source || "Crypto");
   const stamp = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
   // Right-aligned HIGH label + value as separate texts (tspans inside an
@@ -167,6 +182,9 @@ export function buildCryptoSvg(data) {
     `<text x="38" y="216" font-size="${heroPriceSize(priceLabel)}" font-weight="800" letter-spacing="-1" fill="${INK}">${escapeXml(priceLabel)}</text>\n` +
     pill.svg + "\n" +
     `<text x="${40 + pill.width + 14}" y="264" font-size="16" font-weight="500" fill="${MUT}">past 24 hours</text>\n` +
+    (volumeLabel
+      ? `<text x="758" y="264" text-anchor="end" font-size="15" font-weight="700" fill="${SUB}">Vol 24h ${escapeXml(volumeLabel)}</text>\n`
+      : "") +
     eyebrow(40, 312, "24H RANGE") + "\n" +
     bar.svg + "\n" +
     `<text x="758" y="312" text-anchor="end" font-size="15" font-weight="700" fill="${accent}">${escapeXml(pctLabel)}</text>\n` +
@@ -229,8 +247,9 @@ export async function handleCryptoMessage({ text, sender, relays, botKey, ttlSec
     `• **Current Price:** ${formatPrice(data.price)}\n` +
     `• **24h High:** ${formatPrice(data.high24h)}\n` +
     `• **24h Low:** ${formatPrice(data.low24h)}\n` +
-    `• **24h Change:** ${changeFormatted}\n\n` +
-    `*Source: ${data.source}*`;
+    `• **24h Change:** ${changeFormatted}\n` +
+    (formatVolume(data.volume24h) ? `• **24h Volume:** ${formatVolume(data.volume24h)}\n` : "") +
+    `\n*Source: ${data.source}*`;
 
   // Send the price card as an SVG image (renders inline in chat) with the
   // text details as the caption fallback. Fall back to plain text if the

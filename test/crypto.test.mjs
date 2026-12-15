@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildCryptoSvg } from "../src/bots/crypto.js";
+import { buildCryptoSvg, formatVolume } from "../src/bots/crypto.js";
 
 const BTC = { name: "Bitcoin", symbol: "BTC", price: 97500.5, high24h: 98000, low24h: 96000, change24h: 1.5, source: "Binance" };
 
@@ -68,6 +68,23 @@ const BTC = { name: "Bitcoin", symbol: "BTC", price: 97500.5, high24h: 98000, lo
     assert.ok(Number.isFinite(numeric), `${attr}="${value}" is not a number`);
     assert.ok(numeric >= 0 && numeric <= limit, `${attr}="${value}" falls outside the card`);
   }
+}
+
+// 24h volume: compact label on the card when the source provides one
+{
+  assert.equal(formatVolume(812_300_000), "$812.3M");
+  assert.equal(formatVolume(9_400_000_000), "$9.4B");
+  assert.equal(formatVolume(45_200), "$45.2K");
+  assert.equal(formatVolume(950), "$950");
+  assert.equal(formatVolume(null), null);
+  assert.equal(formatVolume(undefined), null);
+  assert.equal(formatVolume("nope"), null);
+  assert.equal(formatVolume(-5), null);
+
+  const withVol = buildCryptoSvg({ ...BTC, volume24h: 812_300_000 });
+  assert.match(withVol, /Vol 24h \$812\.3M/);
+  const noVol = buildCryptoSvg(BTC);
+  assert.doesNotMatch(noVol, /Vol 24h/, "no volume stat when the source gave none");
 }
 
 console.log("crypto.test.mjs: all assertions passed");
